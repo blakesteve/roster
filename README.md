@@ -1122,6 +1122,16 @@ control in those three, `Select`, `MultiSelect`, `Combobox`, `RadioGroup` or
 `RadioTileGroup`, so it read only its own helper text or error, or nothing.
 Nothing to change in your code.
 
+### What an open list is called
+
+An open `Select` or `MultiSelect` list is named by its field: the `label`, or
+with no label, an `aria-label` you pass. A screen reader opening "Sport" hears
+"Sport", whatever is chosen. Through 5.25.0 the list was named by the button
+that opened it, whose text is the value, so it was announced as "Zone 1".
+
+The button's own name is unchanged: the label, then the value ("Sport Zone 1"),
+or in a `MultiSelect`, the label then every selection.
+
 ### Control heights
 
 `Button`, `Input` and `Select` share one size scale, so they line up when set
@@ -1383,7 +1393,8 @@ clicking a selected option again removes it.
 ```
 
 Selections render as chips in the trigger, and each chip is individually
-dismissible without opening the menu.
+dismissible without opening the menu. The open list is named by the field's
+label, as `Select`'s is (see [What an open list is called](#what-an-open-list-is-called)).
 
 Getting that required a specific structure, and it is the interesting part of
 the component. A dismiss control is a `<button>` and `ListboxButton` is a
@@ -1650,6 +1661,13 @@ arrows move and choose (wrapping, and skipping a disabled tile), Space
 chooses, and Home and End go to the first and last tile. `value`, `onChange`,
 `label`, `helperText`, `errorMessage` and `disabled` work as in `RadioGroup`,
 and `required` sets `aria-required`.
+
+**Its name.** `label` names the group, unless you pass `aria-labelledby`: that
+names it instead, and `label` still shows. An explicit name wins over the
+visible one, as `aria-labelledby` wins over a `<label>` in HTML. Through 5.25.0
+Headless UI wrote over a passed `aria-labelledby`, with `label`'s id or, with
+no `label`, with nothing. A passed `aria-describedby` joins the group's own
+description, after the helper text or error.
 
 ```tsx
 <RadioTileGroup

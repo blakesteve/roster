@@ -51,7 +51,11 @@ export interface RadioTileGroupProps
    */
   value: string;
   onChange: (value: string) => void;
-  /** The group's name. Becomes the group's accessible name. */
+  /**
+   * The group's name. Becomes the group's accessible name, unless
+   * `aria-labelledby` is given: that names it instead, and `label` still
+   * shows.
+   */
   label?: string;
   /** Supporting text under the tiles. */
   helperText?: string;
@@ -159,6 +163,7 @@ const RadioTileGroup = ({
   onKeyDown,
   "aria-invalid": ariaInvalid,
   "aria-describedby": ariaDescribedBy,
+  "aria-labelledby": ariaLabelledBy,
   ...props
 }: RadioTileGroupProps) => {
   useKeyFocus();
@@ -186,9 +191,14 @@ const RadioTileGroup = ({
       value={value}
       onChange={onChange}
       disabled={disabled}
-      /* A caller's `aria-describedby` after the message's, as in `RadioGroup`. */
+      /* A caller's `aria-describedby` after the message's, as in `RadioGroup`.
+         A caller's `aria-labelledby` names the group in place of `label`, which
+         still shows: an explicit name wins over the visible one, as
+         `aria-labelledby` wins over a `<label>` in HTML. Headless UI would
+         otherwise write over it, with `label`'s id or with nothing. */
       as={DescribedDiv}
       callerDescribedBy={ariaDescribedBy}
+      callerLabelledBy={ariaLabelledBy}
       className={cn("rst:font-ui rst:flex rst:flex-col rst:gap-1.5 rst:min-w-0", className)}
       {...groupProps}
       onKeyDown={onGroupKeyDown}

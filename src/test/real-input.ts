@@ -29,6 +29,8 @@ export interface RealInput {
     realTap: (selector: string) => Promise<void>;
     /** A real finger's swipe, through Chromium's DevTools protocol; false where there's none (WebKit). */
     realTouchSwipe: (selector: string, dx: number, dy: number, options?: { fx?: number; fy?: number; steps?: number }) => Promise<boolean>;
+    /** An element's role and accessible name as Playwright computes them in the page, in either engine (.storybook/real-input.ts). */
+    realAriaName: (selector: string) => Promise<{ role: string; name: string }>;
     /** The accessibility tree's role, name, description and states for each element (.storybook/ax-tree.ts). */
     axStates: (selectors: string[]) => Promise<
       {
