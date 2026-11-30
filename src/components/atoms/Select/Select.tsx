@@ -26,7 +26,7 @@ import {
   usePopupWidth,
 } from "../../../internal/popup";
 import { useKeyFocus } from "../../../internal/key-focus";
-import { DescribedButton } from "../../../internal/described";
+import { DescribedButton, DescribedDiv } from "../../../internal/described";
 
 export type SelectOption = {
   value: string | number;
@@ -107,6 +107,10 @@ const Select = ({
      `closest` walks ancestors and the two are in the same subtree. */
   const { ref: fieldRef, inDarkScope } = useDarkScope<HTMLDivElement>();
   const { measure: measurePopupWidth, style: popupWidthStyle } = usePopupWidth<HTMLButtonElement>();
+  /* The open list's name: the field's label, or with none, a caller's
+     `aria-label`. Headless UI names it by the button, whose text is the
+     value, so it was announced as "Zone 1" rather than "Sport". */
+  const labelId = React.useId();
 
   return (
     /* `...props` is spread here, and was not before. The prop type has always
@@ -131,7 +135,7 @@ const Select = ({
           which fell to the UA default on a page that sets no body color. See
           Input's label for the full reasoning. */}
       {label && (
-        <Label className="rst:block rst:text-sm rst:font-medium rst:text-[var(--roster-control-text)] rst:text-left">
+        <Label id={labelId} className="rst:block rst:text-sm rst:font-medium rst:text-[var(--roster-control-text)] rst:text-left">
           {label}
         </Label>
       )}
@@ -197,6 +201,9 @@ const Select = ({
             leaveTo="rst:opacity-0"
           >
             <ListboxOptions
+              as={DescribedDiv}
+              callerLabelledBy={label ? labelId : undefined}
+              callerLabel={label ? undefined : props["aria-label"]}
               anchor={POPUP_ANCHOR}
               style={popupWidthStyle}
               className={cn(

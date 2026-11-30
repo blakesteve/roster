@@ -207,7 +207,21 @@ export const realTap: BrowserCommand<[selector: string]> = async (context, selec
   await context.page.touchscreen.tap(x, y);
 };
 
-export const realInputCommands = { realWheel, realDrag, realClick, realHover, realSetFiles, realDropFiles, realEmulateMedia, realPress, realTouchSwipe, realTap };
+/**
+ * The role and accessible name of `selector`, as Playwright's accessibility
+ * snapshot computes them in the page (its own implementation of the
+ * accessible-name rules, run in whichever engine the page is). Chromium's own
+ * tree is `axStates` (./ax-tree.ts); this is what reaches WebKit too.
+ */
+export const realAriaName: BrowserCommand<[selector: string]> = async (context, selector) => {
+  const frame = await context.frame();
+  const first = (await frame.locator(selector).ariaSnapshot()).split("\n")[0];
+  const match = /^- ([\w-]+)(?: "((?:[^"\\]|\\.)*)")?/.exec(first);
+  if (!match) throw new Error(`real-input: no role for ${selector} in ${first}`);
+  return { role: match[1], name: (match[2] ?? "").replace(/\\(.)/g, "$1") };
+};
+
+export const realInputCommands = { realWheel, realDrag, realClick, realHover, realSetFiles, realDropFiles, realEmulateMedia, realPress, realTouchSwipe, realTap, realAriaName };
 
 declare module "vitest/browser" {
   interface BrowserCommands {
@@ -225,5 +239,6 @@ declare module "vitest/browser" {
     realPress: (keys: string[]) => Promise<void>;
     realTap: (selector: string) => Promise<void>;
     realTouchSwipe: (selector: string, dx: number, dy: number, options?: { fx?: number; fy?: number; steps?: number }) => Promise<boolean>;
+    realAriaName: (selector: string) => Promise<{ role: string; name: string }>;
   }
 }
