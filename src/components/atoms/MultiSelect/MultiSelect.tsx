@@ -28,7 +28,7 @@ import {
   usePopupWidth,
 } from "../../../internal/popup";
 import { useKeyFocus } from "../../../internal/key-focus";
-import { DescribedButton } from "../../../internal/described";
+import { DescribedButton, DescribedDiv } from "../../../internal/described";
 
 export type MultiSelectValue = string | number;
 
@@ -167,6 +167,9 @@ const MultiSelect = ({
 
   /* Shared with `Select` and `Combobox` — see `src/internal/popup.ts`. */
   const { ref: fieldRef, inDarkScope } = useDarkScope<HTMLDivElement>();
+  /* The open list's name, as in Select: the field's label, or with none, a
+     caller's `aria-label`, never the button's summary of what's chosen. */
+  const labelId = React.useId();
 
   /* The clear control deletes itself: clearing makes `hasSelection` false,
      which unmounts the button that was just activated. Without somewhere to
@@ -190,7 +193,7 @@ const MultiSelect = ({
       {...fieldProps}
     >
       {label && (
-        <Label className="rst:block rst:text-sm rst:font-medium rst:text-[var(--roster-control-text)] rst:text-left">
+        <Label id={labelId} className="rst:block rst:text-sm rst:font-medium rst:text-[var(--roster-control-text)] rst:text-left">
           {label}
         </Label>
       )}
@@ -392,6 +395,9 @@ const MultiSelect = ({
             leaveTo="rst:opacity-0"
           >
             <ListboxOptions
+              as={DescribedDiv}
+              callerLabelledBy={label ? labelId : undefined}
+              callerLabel={label ? undefined : props["aria-label"]}
               anchor={POPUP_ANCHOR}
               style={popupWidthStyle}
               className={cn(
