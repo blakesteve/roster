@@ -272,6 +272,38 @@ export const LongContent: Story = {
   },
 };
 
+/** A form taller than the room above a phone's keyboard. */
+function LongFormFields() {
+  return (
+    <div className="rst:flex rst:flex-col rst:gap-3">
+      <Input label="Name" autoComplete="name" />
+      <Input label="Email" type="email" autoComplete="email" />
+      <Input label="Phone" type="tel" autoComplete="tel" />
+      <Input label="Street" autoComplete="street-address" />
+      <Input label="City" autoComplete="address-level2" />
+      <Textarea label="Anything else" rows={3} />
+      <div className="rst:flex rst:justify-end">
+        <Button>Save</Button>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * A form on a phone. With the keyboard up, the sheet's bottom is the visible
+ * area's, above the keyboard rather than behind it, its height is what's left
+ * there, and the focused field is scrolled into view inside it. Open this on
+ * a phone.
+ */
+export const LongForm: Story = {
+  args: { isOpen: false, onClose: () => {}, title: "Your details", children: null },
+  render: () => (
+    <Demo title="Your details" label="Open the form">
+      <LongFormFields />
+    </Demo>
+  ),
+};
+
 /**
  * `actions` sits in the header, before the close button: previous and next,
  * here. Changing `title` while open swaps the content in place: nothing
