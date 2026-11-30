@@ -140,17 +140,25 @@ function brandParts(brand: React.ReactNode): React.ReactNode[] {
 }
 
 /**
- * Content for a consumer-supplied slot. Pass a plain node, or a function that
- * receives `close` so anything inside the slot can dismiss the mobile panel —
- * needed when the slot holds a link, since the nav has no way to know a click
- * on arbitrary content was a navigation.
+ * Where a copy of a slot is drawn: in the bar, beside the links, or in the
+ * menu that takes their place where the bar is too tight for them.
+ */
+export type NavbarSlotPlacement = "bar" | "menu";
+
+/**
+ * Content for a consumer-supplied slot. Pass a plain node, drawn the same in
+ * the bar and the menu, or a function, called once for each with its own
+ * `placement`, so each place can get content of its own. It receives `close`
+ * too, so anything inside the slot can dismiss the menu: needed when the slot
+ * holds a link, since the nav has no way to know a click on arbitrary content
+ * was a navigation.
  */
 export type NavbarSlot =
   | React.ReactNode
-  | ((props: { close: () => void }) => React.ReactNode);
+  | ((props: { close: () => void; placement: NavbarSlotPlacement }) => React.ReactNode);
 
-const renderSlot = (slot: NavbarSlot, close: () => void): React.ReactNode =>
-  typeof slot === "function" ? slot({ close }) : slot;
+const renderSlot = (slot: NavbarSlot, close: () => void, placement: NavbarSlotPlacement): React.ReactNode =>
+  typeof slot === "function" ? slot({ close, placement }) : slot;
 
 export interface NavItem {
   label: string;
@@ -264,11 +272,16 @@ export interface NavbarProps
   notificationFill?: "soft" | "light" | "solid" | "outline";
   /**
    * Custom content rendered in the right-side action area. When provided it
-   * replaces the built-in user menu / "Log In" button on desktop and the user
-   * section in the mobile panel, giving you full control over auth UI.
+   * replaces the built-in user menu / "Log In" button in the bar and the user
+   * section in the menu, giving you full control over auth UI.
    *
-   * Pass a function to receive `close` and dismiss the mobile panel from
-   * inside the slot: `actions={({ close }) => <Link onClick={close} … />}`.
+   * Pass a function to receive `close` and dismiss the menu from inside the
+   * slot: `actions={({ close }) => <Link onClick={close} … />}`. It's called
+   * once for the bar and once for the menu, with `placement` `"bar"` or
+   * `"menu"`, so each can have content of its own: an account dropdown in the
+   * bar, say, and its items listed in the menu. Where it returns `null` or
+   * `undefined` for one, that place shows what it would without `actions`.
+   * Not `false`: the bar draws that as nothing, and the menu falls back.
    */
   actions?: NavbarSlot;
   /**
@@ -287,19 +300,22 @@ export interface NavbarProps
   brandElement?: React.ReactNode;
   /**
    * Extra content rendered between the nav link list and the user menu / Log In
-   * button on desktop, and above the nav links in the mobile slide-out panel.
-   * Use this for persistent nav-level controls like a search toggle that should
-   * coexist with the built-in user menu. Does not replace the user menu;
-   * see `actions` for full replacement.
+   * button in the bar, and above the nav links in the menu. Use this for
+   * persistent nav-level controls like a search toggle that should coexist
+   * with the built-in user menu. Does not replace the user menu; see
+   * `actions` for full replacement.
    *
-   * Pass a function to receive `close` and dismiss the mobile panel from
-   * inside the slot: `navActions={({ close }) => <Link onClick={close} … />}`.
+   * Pass a function to receive `close` and dismiss the menu from inside the
+   * slot: `navActions={({ close }) => <Link onClick={close} … />}`. Like
+   * `actions`, it's called once for each place, with `placement` `"bar"` or
+   * `"menu"`.
    */
   navActions?: NavbarSlot;
   /**
    * Auth-gated navigation items appended to the built-in user avatar dropdown
-   * on desktop and to the nav section of the mobile slide-out panel. Only
-   * rendered when the `user` prop is provided. Ignored when `actions` is set.
+   * in the bar and to the links in the menu. Only rendered when the `user`
+   * prop is provided. With `actions` set, the bar's dropdown is replaced, so
+   * they show in the menu alone.
    */
   userMenuItems?: NavItem[];
 }
@@ -545,10 +561,20 @@ const Navbar = ({
       {...props}
     >
       {({ open, close }) => {
-        // Resolved once so the desktop and mobile render sites agree, and so a
-        // function slot is only invoked once per render.
-        const resolvedActions = renderSlot(actions, close);
-        const resolvedNavActions = renderSlot(navActions, close);
+        /* Each place calls a function slot itself, with its own placement:
+           the bar's copy, then the menu's, once each in every render, the
+           menu's whether it's open or not. So a function slot runs twice per
+           render, always in the same order, and any hook inside it stays in
+           order too. Each place's fallback follows its own copy: where the
+           slot gives `null` or `undefined` for one place, that place draws
+           what it would without the slot (for `actions`, the bar's user menu
+           or Log In, the menu's user section or Log In), and the other keeps
+           the slot's copy. `false` is the exception, as it always was: the
+           bar draws it as nothing, and the menu falls back. */
+        const barActions = renderSlot(actions, close, "bar");
+        const menuActions = renderSlot(actions, close, "menu");
+        const barNavActions = renderSlot(navActions, close, "bar");
+        const menuNavActions = renderSlot(navActions, close, "menu");
 
         return (
         <>
@@ -622,10 +648,10 @@ const Navbar = ({
               </div>
 
               {/* Extra nav-level actions between links and user menu (e.g. search toggle) */}
-              {resolvedNavActions}
+              {barNavActions}
 
               {/* User Menu / Custom Actions */}
-              {resolvedActions ?? (user ? (
+              {barActions ?? (user ? (
                 <div className="rst:relative rst:ml-2">
                   <Menu linkComponent={menuLink}>
                     {/* The avatar is 32px; the hit area around it is 44. */}
@@ -840,8 +866,8 @@ const Navbar = ({
                     </div>
                   </div>
                   <div className="rst:mt-6">
-                    {resolvedNavActions && (
-                      <div className="rst:mb-4">{resolvedNavActions}</div>
+                    {menuNavActions && (
+                      <div className="rst:mb-4">{menuNavActions}</div>
                     )}
                     <nav className="rst:grid rst:gap-y-4">
                       {items.map((item) => {
@@ -921,10 +947,10 @@ const Navbar = ({
                   </div>
                 </div>
 
-                {(user || resolvedActions || onLogin) && (
+                {(user || menuActions || onLogin) && (
                   <div className="rst:py-6 rst:px-[min(1.25rem,6.25vw)] rst:space-y-4">
-                    {resolvedActions ? (
-                      resolvedActions
+                    {menuActions ? (
+                      menuActions
                     ) : !user && onLogin ? (
                       <Button
                         variant="solid"

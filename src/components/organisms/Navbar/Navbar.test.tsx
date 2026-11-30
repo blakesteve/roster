@@ -1,8 +1,10 @@
 import { cleanup, render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { describe, it, expect, vi } from "vitest";
-import type { ReactElement } from "react";
+import { act, type ReactElement } from "react";
+import { hydrateRoot, type Root } from "react-dom/client";
+import { renderToString } from "react-dom/server";
 import userEvent from "@testing-library/user-event";
-import { Navbar, type NavbarProps } from "./Navbar";
+import { Navbar, type NavbarProps, type NavbarSlotPlacement } from "./Navbar";
 
 class ResizeObserverMock {
   observe() {}
@@ -767,5 +769,133 @@ describe("Navbar mobile panel dismissal on navigation", () => {
       expect(control?.getAttribute("role")).toBe(role);
       expect(control!.querySelector("button, input, a, [tabindex]")).toBeNull();
     });
+  });
+});
+
+describe("slots drawn by placement", () => {
+  type SlotProps = { close: () => void; placement: NavbarSlotPlacement };
+  type SlotName = "actions" | "navActions";
+
+  /* The bar's own row, after the brand link; and the menu's card. */
+  const bar = (root: ParentNode = document) => root.querySelector<HTMLElement>("nav > div > a + div")!;
+  const menu = () => document.querySelector<HTMLElement>("[data-roster-mobile-panel]")!;
+  const openMenu = async () => {
+    const button = screen.getByRole("button", { name: /open main menu/i });
+    fireEvent.click(button);
+    await waitFor(() => expect(button).toHaveAttribute("aria-expanded", "true"));
+    await waitFor(() => expect(menu()).not.toBeNull());
+  };
+  const withSlot = (slot: SlotName, fn: (p: SlotProps) => React.ReactNode, props: Partial<NavbarProps> = {}) => (
+    <Navbar {...defaultProps} {...props} {...({ [slot]: fn } as Partial<NavbarProps>)} />
+  );
+  /* A slot that splits as an account menu would: a button in the bar, a link
+     in the menu. On main it gets no placement, so it draws the link in both. */
+  const split = ({ close, placement }: SlotProps) =>
+    placement === "bar" ? (
+      <button type="button">Account menu</button>
+    ) : (
+      <a href="/account" onClick={close}>
+        Your account
+      </a>
+    );
+
+  it.each(["actions", "navActions"] as const)("%s: each place calls the slot with its own placement", async (slot) => {
+    const calls: (string | undefined)[] = [];
+    render(
+      withSlot(slot, (p) => {
+        calls.push(p.placement);
+        return <span data-check="copy" data-placement={p.placement} />;
+      }),
+    );
+    await openMenu();
+    const placements = (root: HTMLElement) => [...root.querySelectorAll("[data-check='copy']")].map((el) => el.getAttribute("data-placement"));
+    expect([placements(bar()), placements(menu())]).toEqual([["bar"], ["menu"]]);
+    /* Once for each place in every render, the bar first: so a render that
+       calls it a different number of times, or in another order, shows. */
+    const pairs = Array.from({ length: Math.ceil(calls.length / 2) }, (_, i) => calls.slice(i * 2, i * 2 + 2).join(","));
+    expect(pairs.length).toBeGreaterThan(0);
+    expect(new Set(pairs)).toEqual(new Set(["bar,menu"]));
+  });
+
+  it.each(["actions", "navActions"] as const)("%s: the bar's content lands in the bar, and the menu's in the menu", async (slot) => {
+    render(withSlot(slot, split));
+    expect(within(bar()).getByRole("button", { name: "Account menu" })).toBeInTheDocument();
+    expect(within(bar()).queryByRole("link", { name: "Your account" })).toBeNull();
+    await openMenu();
+    expect(within(menu()).getByRole("link", { name: "Your account" })).toBeInTheDocument();
+    expect(within(menu()).queryByRole("button", { name: "Account menu" })).toBeNull();
+  });
+
+  it("actions: a place the slot leaves null draws its own fallback, and the other keeps the slot's copy", async () => {
+    const barOnly = ({ placement }: SlotProps) => (placement === "bar" ? <button type="button">Account menu</button> : null);
+    const menuOnly = ({ placement }: SlotProps) => (placement === "menu" ? <a href="/account">Your account</a> : null);
+
+    /* Null in the menu, with onLogin: the menu draws its Log In. */
+    render(withSlot("actions", barOnly, { onLogin: vi.fn() }));
+    expect(within(bar()).getByRole("button", { name: "Account menu" })).toBeInTheDocument();
+    expect(within(bar()).queryByRole("button", { name: /log in/i })).toBeNull();
+    await openMenu();
+    expect(within(menu()).getByRole("button", { name: /log in/i })).toBeInTheDocument();
+    expect(within(menu()).queryByRole("button", { name: "Account menu" })).toBeNull();
+
+    /* Null in the bar, with a user: the bar draws the user menu, and the
+       menu draws the slot's copy in place of the user section. */
+    cleanupAndRender(withSlot("actions", menuOnly, { user: mockUser }));
+    expect(within(bar()).getByRole("button", { name: /user menu/i })).toBeInTheDocument();
+    await openMenu();
+    expect(within(menu()).getByRole("link", { name: "Your account" })).toBeInTheDocument();
+    expect(within(menu()).queryByRole("button", { name: /log out/i })).toBeNull();
+
+    /* Null in the menu, with neither a user nor onLogin: no section at all. */
+    cleanupAndRender(withSlot("actions", barOnly));
+    await openMenu();
+    expect(menu().childElementCount).toBe(1);
+    expect(within(menu()).queryByRole("button", { name: /log in|account menu/i })).toBeNull();
+
+    /* `false` in the bar, as `placement === "menu" && …` gives: the bar draws
+       nothing, no Log In, as a `false` slot always has. */
+    cleanupAndRender(withSlot("actions", ({ placement }) => placement === "menu" && <a href="/account">Your account</a>, { onLogin: vi.fn() }));
+    expect(within(bar()).queryByRole("button", { name: /log in/i })).toBeNull();
+    await openMenu();
+    expect(within(menu()).getByRole("link", { name: "Your account" })).toBeInTheDocument();
+  });
+
+  it("the server draws the bar's copy, and the browser's first render takes it as it is", async () => {
+    const ui = withSlot("actions", split);
+    /* Without `window`, as on a server: jsdom has one, so code that chose a
+       placement by asking for it would take the browser's path here too. */
+    vi.stubGlobal("window", undefined);
+    let html: string;
+    try {
+      html = renderToString(ui);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    /* The bar's copy in the bar; the menu isn't open on the server, so its
+       copy isn't drawn at all. */
+    expect(bar(new DOMParser().parseFromString(html, "text/html")).textContent).toContain("Account menu");
+    expect(html).not.toContain("Your account");
+
+    const container = document.createElement("div");
+    container.innerHTML = html;
+    document.body.appendChild(container);
+    const served = within(bar(container)).getByRole("button", { name: "Account menu" });
+    const mismatches: unknown[] = [];
+    const consoleError = vi.spyOn(console, "error").mockImplementation((...args) => {
+      mismatches.push(args.map(String).join(" "));
+    });
+    let root: Root | undefined;
+    try {
+      await act(async () => {
+        root = hydrateRoot(container, ui, { onRecoverableError: (error) => mismatches.push(String(error)) });
+      });
+      expect(mismatches).toEqual([]);
+      /* Hydrated, not redrawn: React replaces what doesn't match. */
+      expect(container.contains(served)).toBe(true);
+    } finally {
+      act(() => root?.unmount());
+      container.remove();
+      consoleError.mockRestore();
+    }
   });
 });

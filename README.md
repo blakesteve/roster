@@ -2468,6 +2468,60 @@ that its rows are 44px tall rather than 36, and that with neither an inbox nor
 a theme row it no longer draws an empty band and rule at the top. It keeps its
 own white fill, whatever `--roster-popover-bg` says.
 
+### Navbar's slots
+
+`navActions` sits between the links and the user menu in the bar, and above the links in the
+menu. `actions` takes the place of the user menu or Log In in the bar, and of the user section
+(inbox, Dark Mode, Log Out) or Log In in the menu; `userMenuItems` still list under the menu's
+links. Pass either a node, drawn the same in both places, or a function. A function is called
+once for each place, with `placement` (`"bar"` or `"menu"`) and `close`, so each place can have
+content of its own:
+
+```tsx
+<Navbar
+  …
+  actions={({ close, placement }) =>
+    placement === "bar" ? (
+      <Menu>
+        <MenuButton size="sm">Account</MenuButton>
+        <MenuItems align="end">
+          <MenuItem href="/profile">Profile</MenuItem>
+          <MenuItem onSelect={signOut}>Sign out</MenuItem>
+        </MenuItems>
+      </Menu>
+    ) : (
+      <>
+        <Link href="/profile" onClick={close}>Profile</Link>
+        <Button onClick={() => { close(); signOut(); }}>Sign out</Button>
+      </>
+    )
+  }
+/>
+```
+
+- **Switch on `placement`, not on the width.** The menu takes the links' place wherever the
+  bar is too tight for them, and at large text that includes wider screens
+  ([Navbar at large text](#navbar-at-large-text)). A slot that switches at 768px on its own
+  shows its wide form inside the menu there; one that switches on `placement` can't. The type
+  is `NavbarSlotPlacement`.
+- **Each place makes its own copy, in every render:** the bar's first, then the menu's,
+  whether the menu is open or not. So the function runs twice per render. A hook called inside
+  it runs twice too, in the same order each time, so each copy has its own state, its own
+  effects and its own `useId`. State both places should share belongs above `Navbar`, passed
+  into the slot.
+- **The server calls it for both places and draws the bar's copy.** The menu isn't open there,
+  so its copy isn't drawn, and the browser's first render matches the server's. The menu's copy
+  is still made on the server, so keep `window` out of it as you would anywhere else.
+- **Return `null` or `undefined` for one place and that place draws what it would without the
+  slot,** while the other keeps the slot's copy. For `actions`, that's the user menu in the bar
+  and the user section in the menu, with a `user`; otherwise Log In. The bar draws Log In even
+  without `onLogin`, and the menu only with it: with neither, the menu draws no section for it
+  at all. For `navActions`, it's nothing. `false` isn't the same: the bar draws it as nothing,
+  and the menu falls back, as both did before. So `placement === "menu" && …` leaves the bar
+  empty; return `null` where you want the fallback.
+- **`close` shuts the menu.** Call it from anything in the menu's copy that navigates or
+  changes the page under it. The menu also closes on its own when `activePath` changes.
+
 ### Navbar at large text
 
 At 320px and 200% text the menu button stays on the bar, and the menu's close button on
@@ -3200,7 +3254,7 @@ function App() {
 | `ModerationQueue` | Items waiting for a decision: busy per action, confirm, reason and edit steps, focus after an item leaves, a live region. Never fetches (see [ModerationQueue](#moderationqueue)) |
 | `QueueEditDialog` | A ModerationQueue edit step in a Dialog: pass it as an edit's `surface`. A separate export, so a queue that never uses it doesn't ship it |
 | `QueueEditSheet` | A ModerationQueue edit step in a Sheet, for a long form: pass it as an edit's `surface`. A separate export, like `QueueEditDialog` |
-| `Navbar`    | Responsive navigation bar with mobile slide-out; its user menu is a `Menu`. A wide logo keeps its own proportions through `logoHeight` and `logoWidth`; its built-in words are in `labels`. Its brand gives way at large text ([Navbar at large text](#navbar-at-large-text)) |
+| `Navbar`    | Responsive navigation bar with mobile slide-out; its user menu is a `Menu`. A wide logo keeps its own proportions through `logoHeight` and `logoWidth`; its built-in words are in `labels`. Its slots can draw one thing in the bar and another in the menu ([Navbar's slots](#navbars-slots)). Its brand gives way at large text ([Navbar at large text](#navbar-at-large-text)) |
 | `Sheet`     | Bottom sheet: drag, Escape or backdrop to dismiss; only its content scrolls; returns focus, even from a deep link; the title may be a node |
 | `Table`     | Static data table                                                                                                                                                  |
 

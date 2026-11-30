@@ -1,8 +1,10 @@
-import { useState, type ReactNode } from "react";
+import { useLayoutEffect, useState, type ReactNode } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor, within } from "storybook/test";
-import { Navbar, type NavbarProps } from "./Navbar";
+import { Navbar, type NavbarProps, type NavbarSlotPlacement } from "./Navbar";
 import { Badge } from "../../atoms/Badge/Badge";
+import { Button } from "../../atoms/Button/Button";
+import { Menu, MenuButton, MenuItem, MenuItems } from "../../molecules/Menu/Menu";
 
 const InteractiveWrapper = ({
   args,
@@ -680,6 +682,89 @@ export const SlotClosesMobilePanel: Story = {
       description: {
         story:
           "The built-in nav items dismiss the mobile panel themselves, but `actions` and `navActions` hold content the nav cannot introspect — a router link in either one navigates with the nav still mounted in the layout, leaving the panel open over the new page. Two things fix that: the panel closes on its own whenever `activePath` changes, and both slots accept a function form that hands you `close`. This story uses the function form; open the hamburger and click **Help**.",
+      },
+    },
+  },
+};
+
+/* A slot that switches on where it's drawn: an account menu in the bar, and
+   its rows listed in the menu, where a menu opened from inside the menu would
+   be one step too many. */
+const accountByPlacement = ({ close, placement }: { close: () => void; placement: NavbarSlotPlacement }) =>
+  placement === "bar" ? (
+    <Menu>
+      <MenuButton size="sm" variant="outline" colorScheme="neutral">
+        Account
+      </MenuButton>
+      <MenuItems align="end" offset={8}>
+        <MenuItem href="#profile">Profile</MenuItem>
+        <MenuItem href="#billing">Billing</MenuItem>
+        <MenuItem onSelect={() => {}}>Sign out</MenuItem>
+      </MenuItems>
+    </Menu>
+  ) : (
+    <div className="rst:grid rst:gap-2">
+      <Button variant="ghost" colorScheme="neutral" className="rst:w-full rst:justify-start" onClick={close}>
+        Profile
+      </Button>
+      <Button variant="ghost" colorScheme="neutral" className="rst:w-full rst:justify-start" onClick={close}>
+        Billing
+      </Button>
+      <Button variant="outline" colorScheme="neutral" className="rst:w-full rst:justify-center" onClick={close}>
+        Sign out
+      </Button>
+    </div>
+  );
+
+/* The root's text size, set for the story's own frame and put back after.
+   Only in a frame of its own (`inline: false`): on the docs page every inline
+   story shares one root. */
+function RootText({ percent, children }: { percent: number; children: ReactNode }) {
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    const was = root.style.fontSize;
+    root.style.fontSize = `${percent}%`;
+    return () => {
+      root.style.fontSize = was;
+    };
+  }, [percent]);
+  return <>{children}</>;
+}
+
+export const SlotsByPlacement: Story = {
+  args: {
+    logoSrc: mockLogo,
+    brandName: "Tidewater",
+    items: defaultItems,
+    activePath: "/leagues",
+    variant: "default",
+    actions: accountByPlacement,
+  },
+  render: (args) => <InteractiveWrapper args={args} className="rst:bg-gray-50 rst:dark:bg-gray-950 rst:min-h-80" />,
+  parameters: {
+    docs: {
+      story: { inline: false, height: "340px" },
+      description: {
+        story:
+          "`actions` and `navActions` each take a function, called once for the bar and once for the menu with `placement`, `\"bar\"` or `\"menu\"`. This one draws an account menu in the bar and lists its rows in the menu. At 100% text the bar has room for its links from 768px, so here the bar shows its copy; narrow the window and the menu shows the other.",
+      },
+    },
+  },
+};
+
+export const SlotsByPlacementAtLargeText: Story = {
+  args: SlotsByPlacement.args,
+  render: (args) => (
+    <RootText percent={200}>
+      <InteractiveWrapper args={args} className="rst:bg-gray-50 rst:dark:bg-gray-950 rst:min-h-80" />
+    </RootText>
+  ),
+  parameters: {
+    docs: {
+      story: { inline: false, height: "860px" },
+      description: {
+        story:
+          "The same slot with the page's text at 200%, in a frame of its own. At this size the bar is too tight for its links below 1,536px, so the menu takes their place on a laptop too: open it, and the slot has drawn its menu copy there. A slot that switched at 768px on its own would show its account menu inside Navbar's menu here.",
       },
     },
   },
