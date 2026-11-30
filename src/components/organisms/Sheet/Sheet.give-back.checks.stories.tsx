@@ -5,6 +5,7 @@ import { Sheet } from "./Sheet";
 import { Dialog } from "../Dialog/Dialog";
 import { PageRegions } from "../../../test/PageRegions";
 import { realInputOrSkip } from "../../../test/real-input";
+import { left, transitionsEnd } from "../../../test/end-states";
 
 /**
  * Focus the page moves while a Sheet or a Dialog closes stays where it was
@@ -26,10 +27,10 @@ import { realInputOrSkip } from "../../../test/real-input";
  * - **The full-screen layout too**, whose panel is a different element.
  *
  * Each closed by its own Remove button and by Escape, with frames running
- * freely and with every frame holding the page for 50ms, as on a busy
- * machine. Where focus ends is read 400ms after the dialog has left the
- * page, from the page itself, not from frames. Focus still stops at the
- * opener for a microtask on the way, as Headless UI gives it back, before
+ * freely and with every frame holding the page for 50ms from the press on,
+ * as on a busy machine. Where focus ends is read 400ms after the dialog has
+ * left the page, from the page itself, not from frames. Focus still stops at
+ * the opener for a microtask on the way, as Headless UI gives it back, before
  * it's put back where it was put: logged as "by way of more", not required.
  *
  * Checks, not documentation: hidden from the sidebar and the docs page.
@@ -102,18 +103,47 @@ const focused = () => {
   return (el as HTMLElement).dataset.check ?? el.tagName.toLowerCase();
 };
 
-/* Every frame holds the page for `ms`, for `forMs`: a busy machine. */
+/* Every frame holds the page for `ms`, for `forMs`: a busy machine. Resolves
+   once the frames run freely again. */
 function busyFrames(ms: number, forMs: number) {
-  if (!ms) return;
-  const until = performance.now() + forMs;
-  const tick = () => {
-    const from = performance.now();
-    while (performance.now() - from < ms) {
-      /* held */
-    }
-    if (performance.now() < until) requestAnimationFrame(tick);
+  return new Promise<void>((resolve) => {
+    const until = performance.now() + forMs;
+    const tick = () => {
+      const from = performance.now();
+      while (performance.now() - from < ms) {
+        /* held */
+      }
+      if (performance.now() < until) requestAnimationFrame(tick);
+      else resolve();
+    };
+    requestAnimationFrame(tick);
+  });
+}
+
+/*
+ * Busy frames from the moment of the press that closes the dialog, its
+ * pointerdown or its keydown. Started by the press, not before the command
+ * that makes it, so the pointer's hover over Remove is confirmed on a quiet
+ * page (a hover check inside held frames lost to them on a slow runner), and
+ * the close is held for the full `forMs` however long the press took to
+ * arrive. `stop` is for a press that never came; `ended` resolves once the
+ * frames run freely again, so the next open's hover starts on a quiet page too.
+ */
+function busyFromThePress(ms: number, forMs: number) {
+  let ended = Promise.resolve();
+  const start = () => {
+    stop();
+    ended = busyFrames(ms, forMs);
   };
-  requestAnimationFrame(tick);
+  const stop = () => {
+    document.removeEventListener("pointerdown", start, true);
+    document.removeEventListener("keydown", start, true);
+  };
+  if (ms) {
+    document.addEventListener("pointerdown", start, true);
+    document.addEventListener("keydown", start, true);
+  }
+  return { stop, ended: () => ended };
 }
 
 type Way = "Remove" | "Escape";
@@ -127,21 +157,26 @@ type Way = "Remove" | "Escape";
 async function closeOnce(real: NonNullable<ReturnType<typeof realInputOrSkip>>, way: Way, busyMs: number) {
   await real.commands.realClick('[data-check="more"]');
   await waitFor(() => expect(dialog()?.contains(document.activeElement)).toBe(true));
-  await waitFor(() => expect(document.querySelector("#headlessui-portal-root [data-enter], #headlessui-portal-root [data-transition]")).toBeNull());
+  await transitionsEnd("#headlessui-portal-root [data-enter], #headlessui-portal-root [data-transition]", "the entrance");
   await wait(60);
   const seen: string[] = [];
   const onFocus = (e: FocusEvent) => seen.push((e.target as HTMLElement).dataset?.check ?? "other");
   document.addEventListener("focusin", onFocus, true);
-  busyFrames(busyMs, 700);
-  if (way === "Remove") await real.commands.realClick('[data-check="remove"]');
-  else await real.commands.realPress(["Escape"]);
-  await waitFor(() => expect(dialog()).toBeNull(), { timeout: 3000 });
+  const busy = busyFromThePress(busyMs, 700);
+  try {
+    if (way === "Remove") await real.commands.realClick('[data-check="remove"]');
+    else await real.commands.realPress(["Escape"]);
+  } finally {
+    busy.stop();
+  }
+  await left(dialog, "the dialog");
   await wait(400);
   document.removeEventListener("focusin", onFocus, true);
   const end = focused();
   const putAt = seen.indexOf("add");
   const hop = putAt >= 0 && seen.slice(putAt).includes("more") ? " (by way of more)" : "";
   (document.activeElement as HTMLElement | null)?.blur();
+  await busy.ended();
   return `${end}${hop}`;
 }
 

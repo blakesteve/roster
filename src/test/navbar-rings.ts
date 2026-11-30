@@ -1,5 +1,6 @@
 import { expect, waitFor } from "storybook/test";
 import { heldOff } from "./settle";
+import { left } from "./end-states";
 
 /* The rings of Navbar's menu button and its menu's close button, read for the
    checks in Navbar.checks and Navbar.touch.checks, on Navbar and on 5.24's
@@ -30,7 +31,10 @@ export async function ringOn(selector: string) {
   return { ring: ringed(el(selector)), outline: getComputedStyle(el(selector)).outlineStyle };
 }
 
-/** Until the menu has closed and its panel gone, so the next press opens it again. */
+/**
+ * Until the menu has closed and its panel gone, so the next press opens it
+ * again: however long the panel's leave takes, not `waitFor`'s second.
+ */
 export async function closed(pair: Pair) {
-  await waitFor(() => expect(document.querySelector(pair.close)).toBeNull());
+  await left(() => document.querySelector(pair.close), "the menu's close button");
 }

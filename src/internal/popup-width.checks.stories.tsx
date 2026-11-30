@@ -8,6 +8,7 @@ import { MultiSelect } from "../components/atoms/MultiSelect/MultiSelect";
 import { Input } from "../components/atoms/Input/Input";
 import { Dialog } from "../components/organisms/Dialog/Dialog";
 import { realInputOrSkip } from "../test/real-input";
+import { left, transitionsEnd } from "../test/end-states";
 
 /**
  * An anchored panel's width, and the "ResizeObserver loop" page errors it
@@ -27,8 +28,9 @@ import { realInputOrSkip } from "../test/real-input";
  *   each. Opened from the keyboard, since a pointer waits for a moving box to
  *   settle. The twin, Headless UI's combobox with its panel at
  *   `--input-width` inline as 5.22 had it, raises the error on every open.
- * - **The panel holds its width through the entrance**, read every 10ms, and
- *   is its control's width once settled, for all three. The twin's grows.
+ * - **The panel holds its width through the entrance**, read at ten points
+ *   through it, and is its control's width once settled, for all three. The
+ *   twin's grows.
  * - **A long list is floating-ui's, and pinned as it is.** A list taller than
  *   the room below its field takes `max-height` from floating-ui's `size`,
  *   and floating-ui's observer resizing it again in the same delivery raises
@@ -205,33 +207,57 @@ export const TheTwinRaisesTheLoop: Story = {
   },
 };
 
-/* The panel's width every 10ms until 400ms after the Dialog opened (its
-   entrance is 300ms), opened at once, and how many reads fell inside the
-   entrance. On a
-   timer, not on frames: Linux's headless WebKit holds frames, and gave five
-   reads in 400ms. A read lays the page out, so it sees the entrance where it
-   is. */
+const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+const STEPS = 10;
+
+/* The panel's width at STEPS points through its Dialog's entrance, opened
+   at the entrance's start, and how many of those reads were inside the
+   entrance. The entrance's transitions are held while the panel opens, then
+   stepped by hand, and each width is read once the panel has settled at its
+   step, so the reads cover the whole entrance however slow the runner. Read
+   on a clock instead (every 10ms until 400ms after the Dialog opened), a
+   slow runner's reads all came after the entrance. */
 async function widthsThroughTheEntrance(real: Real) {
-  /* Polled every 5ms, not at `waitFor`'s 50, so the reads start early in the
-     entrance. */
-  const until = async (done: () => boolean) => {
-    for (const from = performance.now(); !done() && performance.now() - from < 2000; ) await wait(5);
-  };
-  const t0 = performance.now();
   dialog.open();
-  await until(() => control("combobox") !== null);
+  /* Headless UI starts the entrance two frames after the Dialog mounts. */
+  const transitions = () => (document.querySelector("#headlessui-portal-root")?.getAnimations({ subtree: true }) ?? []).filter((a) => a instanceof CSSTransition);
+  for (let i = 0; !transitions().length; i++) {
+    if (i > 30) throw new Error("the Dialog's entrance didn't start");
+    await frame();
+  }
+  await frame();
+  const entrance = transitions();
+  for (const a of entrance) a.pause();
+  const end = Math.max(...entrance.map((a) => Number(a.effect!.getComputedTiming().endTime)));
+  await waitFor(() => expect(control("combobox")).not.toBeNull());
   control("combobox")!.focus();
   await real.commands.realPress(["ArrowDown"]);
-  await until(() => panel() !== null);
+  await waitFor(() => expect(panel()).not.toBeNull());
   const widths = new Set<number>();
+  const width = () => Math.round(panel()!.getBoundingClientRect().width * 10) / 10;
+  /* Settled: read a frame apart and the same, after the frames an anchored
+     panel takes to follow its control. */
+  const settledWidth = async () => {
+    for (let i = 0; i < 3; i++) await frame();
+    let was = width();
+    for (let i = 0; i < 10; i++) {
+      await frame();
+      if (width() === was) break;
+      was = width();
+    }
+    return was;
+  };
   let inEntrance = 0;
-  while (performance.now() - t0 < 400) {
-    widths.add(Math.round(panel()!.getBoundingClientRect().width * 10) / 10);
-    if (performance.now() - t0 < 300) inEntrance += 1;
-    await wait(10);
+  for (let step = 0; step < STEPS; step++) {
+    for (const a of entrance) a.currentTime = (end * step) / STEPS;
+    widths.add(await settledWidth());
+    if (entrance.some((a) => Number(a.currentTime) < end)) inEntrance += 1;
   }
+  for (const a of entrance) a.finish();
+  await transitionsEnd("#headlessui-portal-root [data-enter], #headlessui-portal-root [data-transition]", "the entrance");
+  widths.add(await settledWidth());
   dialog.close();
-  await waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull(), { timeout: 3000 });
+  await left(() => document.querySelector('[role="dialog"]'), "the Dialog");
   return { widths: [...widths], inEntrance };
 }
 
@@ -243,8 +269,8 @@ export const ThePanelHoldsItsWidthThroughTheEntrance: Story = {
     await at1280(real, 800);
     const read = await widthsThroughTheEntrance(real);
     console.info(`POPUP WIDTH ${engine()} through the entrance: ${JSON.stringify(read)}`);
-    /* Premise: read from inside the entrance. */
-    await expect(read.inEntrance).toBeGreaterThanOrEqual(3);
+    /* Premise: every step read from inside the entrance. */
+    await expect(read.inEntrance).toBe(STEPS);
     await expect(read.widths).toHaveLength(1);
   },
 };
@@ -259,6 +285,7 @@ export const TheTwinsWidthGrowsThroughTheEntrance: Story = {
     try {
       const read = await widthsThroughTheEntrance(real);
       console.info(`POPUP WIDTH ${engine()} twin through the entrance: ${JSON.stringify(read)}`);
+      await expect(read.inEntrance).toBe(STEPS);
       await expect(read.widths.length).toBeGreaterThan(2);
     } finally {
       stop();
