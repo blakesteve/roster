@@ -14,6 +14,8 @@ import { realInputOrSkip, type RealInput } from "../../../test/real-input";
  *   each beside the same one as 5.23 drew it (`src/test/Navbar523.tsx`), in
  *   the bar and in the menu: logo, words, buttons, links, rows and the menu's
  *   edges, to 0.05px, the crowded wide row included. The brand's pixels too.
+ *   But for one thing: a row too crowded to fit, which 5.23 drew over the
+ *   brand's name in WebKit, now starts clear of it, as Chromium draws it.
  * - **On the screen:** the menu button and the close button, for a wordmark, a
  *   lockup, two spans, a fragment and a default name, at 320, 375, 390 and
  *   640px and 100, 150 and 200%, and right to left. Nothing pushes the page,
@@ -177,12 +179,22 @@ const apart = (a: unknown, b: unknown): number => {
   return x.length !== y.length ? Infinity : Math.max(0, ...x.map((n, i) => Math.abs(Number(n) - Number(y[i]))));
 };
 
+/* Whether the row's controls start clear of the brand's words: after them, or
+   before them right to left. */
+const clearOfBrand = (parts: ReturnType<typeof barParts>, dir: "ltr" | "rtl") =>
+  parts.rest.length === 0 ||
+  parts.words.length === 0 ||
+  (dir === "ltr"
+    ? Math.min(...parts.rest.map((b) => b[0])) >= Math.max(...parts.words.map((w) => w[1])) - 0.05
+    : Math.max(...parts.rest.map((b) => b[1])) <= Math.min(...parts.words.map((w) => w[0])) + 0.05);
+
 export const TheBarIsUnchangedAt100Percent: Story = {
   render: () => pairs(Object.keys(BRANDS)),
   play: async () => {
     const real = realInputOrSkip();
     if (!real) return;
     const moved: string[] = [];
+    const cleared: string[] = [];
     let read = 0;
     try {
       for (const dir of ["ltr", "rtl"] as const)
@@ -193,13 +205,20 @@ export const TheBarIsUnchangedAt100Percent: Story = {
             const now = barParts(q(p, "[data-now] nav"), q(p, "[data-now] [data-roster-hamburger] button"));
             const was = barParts(q(p, "[data-bar523]"), q(p, "[data-hamburger523] button"));
             read += 1;
-            if (apart(now, was) > 0.05) moved.push(`${dir} ${width} ${id}: ${JSON.stringify(now)} was ${JSON.stringify(was)}`);
+            if (apart(now, was) <= 0.05) continue;
+            /* A row too crowded to fit, which 5.23 drew over the brand's name
+               (WebKit gave the link less than its content), now starts clear
+               of it, as Chromium draws it: the square logo's floor counts
+               toward the link's minimum. The logo and the words don't move. */
+            const brandHeld = apart({ logo: now.logo, words: now.words, burger: now.burger }, { logo: was.logo, words: was.words, burger: was.burger }) <= 0.05;
+            if (brandHeld && clearOfBrand(now, dir) && !clearOfBrand(was, dir)) cleared.push(`${dir} ${width} ${id}`);
+            else moved.push(`${dir} ${width} ${id}: ${JSON.stringify(now)} was ${JSON.stringify(was)}`);
           }
         }
     } finally {
       await restore(real);
     }
-    console.info(`NAVBAR BAR ${read} read, ${moved.length} moved`);
+    console.info(`NAVBAR BAR ${read} read, ${moved.length} moved, ${cleared.length} rows now clear of the brand ${JSON.stringify(cleared)}`);
     await expect(read).toBe(2 * 7 * Object.keys(BRANDS).length);
     await expect(moved).toEqual([]);
   },
@@ -575,7 +594,8 @@ export const AWideLogoGivesOnlyWhatsMissing: Story = {
       "375, 100% lockup: bar 241 by 32 contain, down to 32px, menu 241, one line",
       "320, 200% lockup: bar 216 by 32 contain, down to 64px, menu 208, one line",
       "320, 200% capped: bar 216 by 32 contain, down to 64px, menu 208, one line",
-      "320, 200% square: bar 80 by 80 fill, down to auto, menu 80, one line",
+      /* A square logo's floor is its own size, set outright. */
+      "320, 200% square: bar 80 by 80 fill, down to 80px, menu 80, one line",
       "320, 200% narrow: bar 24 by 32 contain, down to 24px, menu 24, one line",
     ]);
   },
