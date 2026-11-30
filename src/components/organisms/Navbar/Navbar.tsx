@@ -462,10 +462,18 @@ const Navbar = ({
       }
     : { width: length(logoSize), height: length(logoSize) };
   const logoFit = logoFree && "rst:object-contain rst:object-left rst:rtl:object-right";
-  /* A logo given its own width or height may shrink where the bar is tight,
-     fitted in its box, to 2rem wide. A square one keeps its size. */
-  if (logoWidth !== undefined) logoStyle.minWidth = `min(2rem, ${length(logoWidth)})`;
-  else if (logoFree) logoStyle.minWidth = 0;
+  /* The logo's floor, which no logo draws narrower than. A square one never
+     shrinks: its size is its minimum, set outright, so neither a link that
+     gives way nor an image's `max-width: 100%` takes it lower. One given its
+     own width or height may shrink where the bar is tight, fitted in its box,
+     to 2rem wide, or its width if that's less. Given only a height, its floor
+     is set in the tight bar alone, the only place it shrinks: anywhere else
+     its own width stays as it is. The brand link holds the same floor where
+     the bar is tight, so nothing after the link lands on the logo. */
+  const logoHeightOnly = logoFree && logoWidth === undefined;
+  const logoFloor = logoWidth !== undefined ? `min(2rem, ${length(logoWidth)})` : logoHeightOnly ? "2rem" : length(logoSize);
+  if (!logoHeightOnly) logoStyle.minWidth = logoFloor;
+  const logoFloorClass = logoHeightOnly && "rst:nav-tight:min-w-8";
 
   const autoIsDark = useDarkClass(themeMode === "auto");
 
@@ -553,9 +561,10 @@ const Navbar = ({
               variant="neutral"
               underline="none"
               className={cn(
-                "rst:flex rst:items-center rst:gap-3 rst:nav-tight:gap-0 rst:nav-tight:min-w-0 rst:transition-opacity",
+                "rst:flex rst:items-center rst:gap-3 rst:nav-tight:gap-0 rst:nav-tight:min-w-(--rst-logo-floor) rst:transition-opacity",
                 surfaceColors.brand,
               )}
+              style={{ "--rst-logo-floor": logoFloor } as React.CSSProperties}
             >
               {/* Empty alt: the brand's name sits beside it in the same link,
                   so naming the logo too reads the brand twice. */}
@@ -563,7 +572,7 @@ const Navbar = ({
                 src={logoSrc}
                 alt=""
                 style={logoStyle}
-                className={cn("rst:shrink-0", logoFree && "rst:nav-tight:shrink", logoFit, logoClassName ?? "rst:rounded-md")}
+                className={cn("rst:shrink-0", logoFree && "rst:nav-tight:shrink", logoFloorClass, logoFit, logoClassName ?? "rst:rounded-md")}
               />
               <span className={BAR_NAME}>
                 {BAR_EDGE}
@@ -582,8 +591,11 @@ const Navbar = ({
               </span>
             </Link>
 
-            {/* Desktop Navigation */}
-            <div className="rst:hidden rst:md:flex rst:items-center rst:gap-8 rst:nav-tight:shrink-999999">
+            {/* Desktop Navigation. It gives way to the menu where the brand
+                does (`nav-tight`, see index.css): below 48 of the root's rem,
+                so a row drawn to fit at 768px fits wherever it shows, at any
+                text size. The menu button and the panel switch with it. */}
+            <div className="rst:hidden rst:md:flex rst:nav-tight:hidden rst:items-center rst:gap-8">
               <div className="rst:flex rst:items-center rst:gap-6">
                 {items.map((item) => {
                   const isActive = activePath === item.path;
@@ -721,7 +733,7 @@ const Navbar = ({
             </div>
 
             {/* Mobile Hamburger */}
-            <div ref={hamburger} data-roster-hamburger className="rst:flex rst:shrink-0 rst:md:hidden">
+            <div ref={hamburger} data-roster-hamburger className="rst:flex rst:shrink-0 rst:md:hidden rst:nav-tight:flex">
               <PopoverButton
                 className={cn(
                   "rst:inline-flex rst:items-center rst:justify-center rst:rounded-md rst:p-2 rst:cursor-pointer",
@@ -772,7 +784,7 @@ const Navbar = ({
             leaveTo="rst:opacity-0 rst:scale-95"
           >
             <PopoverPanel
-              className="rst:absolute rst:top-0 rst:inset-x-0 rst:z-50 rst:origin-top-right rst:transform rst:p-[min(0.5rem,2.5vw)] rst:transition rst:md:hidden"
+              className="rst:absolute rst:top-0 rst:inset-x-0 rst:z-50 rst:origin-top-right rst:transform rst:p-[min(0.5rem,2.5vw)] rst:transition rst:md:hidden rst:nav-tight:block"
             >
               <div ref={mobilePanel} data-roster-mobile-panel className="rst:rounded-lg rst:elevation-anchored rst:ring rst:ring-black/5 rst:dark:ring-white/10 rst:divide-y rst:divide-gray-100 rst:dark:divide-gray-700 rst:bg-white rst:dark:bg-gray-800">
                 <div className="rst:px-[min(1.25rem,6.25vw)] rst:pt-5 rst:pb-6">
@@ -785,7 +797,7 @@ const Navbar = ({
                           src={logoSrc}
                           alt=""
                           style={logoStyle}
-                          className={cn(logoFree ? "rst:shrink" : "rst:shrink-0", logoFit, logoClassName ?? "rst:rounded-md")}
+                          className={cn(logoFree ? "rst:shrink" : "rst:shrink-0", logoFloorClass, logoFit, logoClassName ?? "rst:rounded-md")}
                         />
                       </span>
                       <span className={PANEL_NAME}>

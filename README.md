@@ -2489,10 +2489,12 @@ the menu. The brand gives way instead:
 - **The bar stays 4rem tall,** so the page padding you set by it holds. It fits two lines of
   the default name.
 
-In the wide row (768px and up) the links give way first, then the brand, and only once the
-page's own text is larger than the row was drawn for: the viewport is narrower than 48 of the
-root's rem. That's read with a style query, so a browser without one keeps the row as it was.
-Nothing in the row moves at 100% text.
+The links and the menu switch where the brand gives way: below 48 of the root's rem, which is
+768px at 16px text. When a page's own text is larger, the menu shows on wider screens too,
+below 1,152px at 150% and 1,536px at 200%, so a row drawn to fit at 768px always fits where it
+shows. It's read with a style query; a browser without one switches at 768px. A logo never
+draws narrower than its floor: its own size if it's square, and 2rem (or its width, if smaller)
+if you gave it `logoWidth` or `logoHeight`.
 
 ### Slider
 

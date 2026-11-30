@@ -109,12 +109,22 @@ describe("Navbar Component", () => {
       expect(slot).toHaveClass("rst:contents", "rst:nav-tight:flex");
       for (const part of parts()) expect(part).toHaveClass("rst:contents", "rst:nav-tight:flex");
       for (const edge of [slot.firstElementChild!, parts()[0]!.firstElementChild!]) expect(edge).toHaveClass("rst:hidden", "rst:nav-tight:block");
-      expect(bar()).toHaveClass("rst:gap-3", "rst:nav-tight:gap-0", "rst:nav-tight:min-w-0");
+      expect(bar()).toHaveClass("rst:gap-3", "rst:nav-tight:gap-0", "rst:nav-tight:min-w-(--rst-logo-floor)");
     });
 
     it("never lets the menu button give way", () => {
       render(<Navbar {...defaultProps} />);
       expect(document.querySelector("[data-roster-hamburger]")).toHaveClass("rst:shrink-0");
+    });
+
+    it("gives way to the menu where the brand does: the row hidden, the menu button and the panel shown", async () => {
+      render(<Navbar {...defaultProps} />);
+      const row = screen.getByRole("link", { name: "Leagues" }).closest("nav > div > div")!;
+      expect(row).toHaveClass("rst:hidden", "rst:md:flex", "rst:nav-tight:hidden");
+      expect(row).not.toHaveClass("rst:nav-tight:shrink-999999");
+      expect(document.querySelector("[data-roster-hamburger]")).toHaveClass("rst:flex", "rst:md:hidden", "rst:nav-tight:flex");
+      await userEvent.click(screen.getByRole("button", { name: "Open main menu" }));
+      expect(document.querySelector("[data-roster-mobile-panel]")!.parentElement).toHaveClass("rst:md:hidden", "rst:nav-tight:block");
     });
 
     it("lets a logo with its own width or height shrink, and a square one not", () => {
@@ -123,6 +133,31 @@ describe("Navbar Component", () => {
       expect(logo()).toHaveClass("rst:nav-tight:shrink");
       cleanupAndRender(<Navbar {...defaultProps} logoSize={44} />);
       expect(logo()).not.toHaveClass("rst:nav-tight:shrink");
+    });
+
+    it("gives every logo a floor, and the brand link the same one", async () => {
+      /* The floors, as the spec gives them: a square logo's own size; 2rem, or
+         the width if it's less; and 2rem in the tight bar for a height alone. */
+      const floors = () => {
+        const logos = [...document.querySelectorAll<HTMLImageElement>('img[src="/logo.png"]')];
+        const link = logos[0]!.closest("a")!;
+        return [link.style.getPropertyValue("--rst-logo-floor"), ...logos.map((l) => `${l.style.minWidth || "none"} ${l.classList.contains("rst:nav-tight:min-w-8") ? "min-w-8" : "-"}`)];
+      };
+      const open = () => userEvent.click(screen.getByRole("button", { name: "Open main menu" }));
+      render(<Navbar {...defaultProps} />);
+      await open();
+      expect(floors()).toEqual(["2rem", "2rem -", "2rem -"]);
+      cleanupAndRender(<Navbar {...defaultProps} logoSize={44} />);
+      expect(floors()).toEqual(["44px", "44px -"]);
+      /* jsdom drops a `min()` from an inline style, so only the link's copy is
+         read here; the logo's is read as rendered in Navbar.reflow.checks. */
+      cleanupAndRender(<Navbar {...defaultProps} logoWidth={120} logoHeight={32} />);
+      expect(floors()[0]).toBe("min(2rem, 120px)");
+      cleanupAndRender(<Navbar {...defaultProps} logoWidth={24} />);
+      expect(floors()[0]).toBe("min(2rem, 24px)");
+      cleanupAndRender(<Navbar {...defaultProps} logoSize="3rem" logoHeight={32} />);
+      await open();
+      expect(floors()).toEqual(["2rem", "none min-w-8", "none min-w-8"]);
     });
 
     it("says the close button after the brand in the menu", async () => {
