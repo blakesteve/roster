@@ -1849,6 +1849,26 @@ without showing it.
 `Button` given `autoFocus` (Headless UI reads both). With neither, on the
 dialog itself. In a photo viewer that's usually Close.
 
+**A sheet sits on a phone's keyboard.** While a field in a `Sheet` has focus
+and the keyboard is up, the sheet's bottom is the top of what shows, above the
+keyboard, its height is at most what's left there, and the field is scrolled
+into view inside it, below the header. The page itself never scrolls. As the
+browser pans, the sheet follows; with the keyboard down, or the field left, it
+is back at the bottom, and it moves with no transition, reduced motion or not.
+In 5.25.0 and before, the sheet was capped to fit above the keyboard but stayed
+held to the bottom of the page, so its bottom, and a field there, sat behind
+the keyboard in Safari on iOS and Chrome on Android. Where nothing covers the
+page (a desktop, no keyboard, or Chrome's `interactive-widget=resizes-content`,
+which shrinks the page itself) nothing moves. A field is an `input` that takes
+typing, a `textarea`, a `select` or an editable element: a checkbox or a
+button opens no keyboard. On a small phone at large text, the header can take
+most of the room: at 320x568 and 200%, a two-line title leaves 43px of the
+268 above a 300px keyboard. Nothing to change in your code.
+
+`Dialog` didn't have this, in either layout: nothing in it changes size with
+the keyboard, so the browser's own pan to the focused field lands, and a long
+dialog scrolls in its own box.
+
 ### ModerationQueue
 
 A queue of things waiting for a decision: submissions to approve, reports to

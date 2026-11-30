@@ -152,6 +152,38 @@ function CloseGlyph() {
   );
 }
 
+/**
+ * The layout viewport and the visual viewport inside it, in the coordinates
+ * `getBoundingClientRect` gives. `root` is a `fixed inset-0` box, so it is
+ * the layout viewport as fixed boxes see it. Measured rather than read from
+ * `innerHeight`, which isn't that height in every browser: Safari on iOS
+ * gives the visible part's with the keyboard up. And its top places the
+ * visual viewport, whichever viewport a browser's rects are measured from.
+ */
+function viewports(root: HTMLElement, viewport: VisualViewport) {
+  const layout = root.getBoundingClientRect();
+  const top = layout.top + (viewport.offsetTop || 0);
+  return { layout, visible: { top, bottom: top + viewport.height } };
+}
+
+/**
+ * Scrolls `content` so `field` sits inside the part of it that shows: below
+ * the header and above the keyboard, 8px clear of either edge. Only while
+ * something covers the page: with no keyboard, the browser has already
+ * brought the field into view, and nothing more moves.
+ */
+function revealField(content: HTMLElement | null, field: HTMLElement, root: HTMLElement | null, viewport: VisualViewport) {
+  if (!content || !root || !content.contains(field)) return;
+  const { layout, visible } = viewports(root, viewport);
+  if (layout.height - viewport.height < 1) return;
+  const box = content.getBoundingClientRect();
+  const top = Math.max(box.top, visible.top) + 8;
+  const bottom = Math.min(box.bottom, visible.bottom) - 8;
+  const r = field.getBoundingClientRect();
+  if (r.top < top) content.scrollTop -= top - r.top;
+  else if (r.bottom > bottom) content.scrollTop += Math.min(r.bottom - bottom, r.top - top);
+}
+
 type DragState = {
   pointerId: number;
   x0: number;
@@ -290,30 +322,53 @@ const Sheet = ({
   }, [open, initialFocus]);
 
   /* ── On-screen keyboard ───────────────────────────────────────────────────
-     `dvh` does not shrink for the iOS keyboard, so a field near the bottom of
-     a tall sheet ends up under it. While a field inside has focus, the cap
-     follows the visual viewport instead. */
-  const [keyboardCap, setKeyboardCap] = React.useState<number | null>(null);
+     On iOS, and in Chrome on Android by default, the keyboard shrinks the
+     visual viewport and leaves the layout viewport, which this fixed box is
+     anchored to, as it was: a sheet held to the layout's bottom sits behind
+     the keyboard. While a field inside has focus, the box's bottom is the
+     visual viewport's (the space under it is the keyboard's), and the panel
+     is capped at the visual viewport's height, so it fits above and scrolls
+     inside. Where the browser shrinks the layout viewport itself, the two
+     bottoms are one and nothing moves. */
+  type Keyboard = { cap: number; inset: number };
+  const [keyboard, setKeyboard] = React.useState<Keyboard | null>(null);
   React.useEffect(() => {
     if (!open) return;
     const viewport = window.visualViewport;
     if (!viewport) return;
+    let frame = 0;
     const update = () => {
       const active = document.activeElement;
+      const root = dialogRef.current;
       const inField =
         !!active &&
+        !!root &&
         !!panelRef.current?.contains(active) &&
         active.matches(FIELD_SELECTOR);
-      setKeyboardCap(inField ? Math.round(viewport.height) : null);
+      if (!inField) {
+        setKeyboard(null);
+        return;
+      }
+      const { layout, visible } = viewports(root, viewport);
+      const below = layout.bottom - visible.bottom;
+      const next = { cap: Math.round(viewport.height), inset: below >= 1 ? Math.round(below) : 0 };
+      setKeyboard((now) => (now && now.cap === next.cap && now.inset === next.inset ? now : next));
+      /* Once the sheet has moved: the field in view, by the content's own
+         scroll, never the page's. */
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => revealField(contentRef.current, active as HTMLElement, dialogRef.current, viewport));
     };
     viewport.addEventListener("resize", update);
+    viewport.addEventListener("scroll", update);
     document.addEventListener("focusin", update);
     document.addEventListener("focusout", update);
     return () => {
+      cancelAnimationFrame(frame);
       viewport.removeEventListener("resize", update);
+      viewport.removeEventListener("scroll", update);
       document.removeEventListener("focusin", update);
       document.removeEventListener("focusout", update);
-      setKeyboardCap(null);
+      setKeyboard(null);
     };
   }, [open]);
 
@@ -454,7 +509,9 @@ const Sheet = ({
   const panelStyle = {
     "--rst-sheet-max-width":
       typeof maxWidth === "number" ? `${maxWidth}px` : maxWidth,
-    ...(keyboardCap !== null && { "--rst-sheet-keyboard-cap": `${keyboardCap}px` }),
+    ...(keyboard && { "--rst-sheet-keyboard-cap": `${keyboard.cap}px` }),
+    /* On the keyboard, the home indicator's room is the keyboard's. */
+    ...(keyboard?.inset && { paddingBottom: 0 }),
   } as React.CSSProperties;
 
   return (
@@ -492,7 +549,11 @@ const Sheet = ({
             reducedMotion ? BACKDROP_FADE : BACKDROP_SLIDE,
           )}
         />
-        <div className="rst:fixed rst:inset-0 rst:flex rst:items-end rst:justify-center">
+        <div
+          className="rst:fixed rst:inset-0 rst:flex rst:items-end rst:justify-center"
+          /* Set only while the keyboard is up, and with no transition. */
+          style={keyboard?.inset ? { bottom: keyboard.inset } : undefined}
+        >
           {/* `unmount={false}`, as the backdrop's transition has from Headless
               UI's Dialog. Unmounted, a child whose leave has ended can't come
               back while the dialog is still there. Closed early in its

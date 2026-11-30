@@ -853,6 +853,134 @@ describe("Sheet", () => {
         Object.defineProperty(window, "visualViewport", { value: undefined, configurable: true });
       }
     });
+
+    describe("on the keyboard", () => {
+      /* jsdom lays nothing out, so the boxes are given: the dialog's fixed
+         box is the layout viewport, 800 tall, and the City field sits 700px
+         down, under where the keyboard comes. `shift` is where a browser's
+         rects are measured from: 0 for the layout viewport, as Chromium does,
+         or the visual viewport's top, as Safari on iOS does. */
+      const LAYOUT = 800;
+      function stubLayout(viewport: { offsetTop: number }, opts: { layout?: number; fromVisual?: boolean } = {}) {
+        const layout = opts.layout ?? LAYOUT;
+        return vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+          const shift = opts.fromVisual ? viewport.offsetTop : 0;
+          const content = screen.queryByTestId("sheet-content");
+          const scrolled = content?.scrollTop ?? 0;
+          const box =
+            this.getAttribute("role") === "dialog" ? { top: 0, bottom: layout }
+            : this === content ? { top: 100, bottom: layout }
+            : this.getAttribute("aria-label") === "City" ? { top: 700 - scrolled, bottom: 740 - scrolled }
+            : { top: 0, bottom: 0 };
+          const r = { x: 0, left: 0, right: 390, width: 390, y: box.top - shift, top: box.top - shift, bottom: box.bottom - shift, height: box.bottom - box.top };
+          return { ...r, toJSON: () => r } as DOMRect;
+        });
+      }
+      const container = () => panel().parentElement as HTMLElement;
+      const cap = () => panel().style.getPropertyValue("--rst-sheet-keyboard-cap");
+      const form = (
+        <Sheet isOpen onClose={vi.fn()} title="Details">
+          <input aria-label="Name" />
+          <input aria-label="City" />
+        </Sheet>
+      );
+      function stubViewport(value: unknown) {
+        Object.defineProperty(window, "visualViewport", { value, configurable: true });
+      }
+      afterEach(() => {
+        vi.restoreAllMocks();
+        stubViewport(undefined);
+      });
+
+      it.each([
+        ["measured from the layout viewport", false],
+        ["measured from the visual viewport", true],
+      ])("puts the panel's bottom on the visual viewport's, %s", async (_, fromVisual) => {
+        const viewport = Object.assign(new EventTarget(), { height: LAYOUT, offsetTop: 0 });
+        stubViewport(viewport);
+        stubLayout(viewport, { fromVisual });
+        render(form);
+        await screen.findByRole("dialog");
+        const city = screen.getByRole("textbox", { name: "City" });
+        const content = screen.getByTestId("sheet-content");
+
+        // Focused with no keyboard: nothing moves.
+        act(() => city.focus());
+        expect(container().style.bottom).toBe("");
+        expect(panel().style.paddingBottom).toBe("");
+        await new Promise((r) => requestAnimationFrame(r));
+        expect(content.scrollTop).toBe(0);
+
+        // The keyboard takes the bottom 340px, and the browser pans 60px down.
+        act(() => {
+          Object.assign(viewport, { height: 400, offsetTop: 60 });
+          viewport.dispatchEvent(new Event("resize"));
+        });
+        expect(container().style.bottom).toBe("340px");
+        expect(cap()).toBe("400px");
+        // The home indicator's room is the keyboard's.
+        expect(panel().style.paddingBottom).toBe("0px");
+        // City, at 700 to 740, scrolls up to 8px above the visible bottom, 460.
+        await waitFor(() => expect(city.getBoundingClientRect().bottom + (fromVisual ? 60 : 0)).toBe(452));
+
+        // Panned again: the bottom follows, on `scroll`.
+        act(() => {
+          viewport.offsetTop = 100;
+          viewport.dispatchEvent(new Event("scroll"));
+        });
+        expect(container().style.bottom).toBe("300px");
+
+        // The keyboard down: back at the bottom.
+        act(() => {
+          Object.assign(viewport, { height: LAYOUT, offsetTop: 0 });
+          viewport.dispatchEvent(new Event("resize"));
+        });
+        expect(container().style.bottom).toBe("");
+        expect(panel().style.paddingBottom).toBe("");
+
+        // Up again, then the field left: back at the bottom.
+        act(() => {
+          Object.assign(viewport, { height: 400, offsetTop: 60 });
+          viewport.dispatchEvent(new Event("resize"));
+        });
+        expect(container().style.bottom).toBe("340px");
+        act(() => city.blur());
+        expect(container().style.bottom).toBe("");
+        expect(cap()).toBe("");
+      });
+
+      it("moves nothing where the keyboard shrinks the layout viewport too", async () => {
+        /* Chrome with `interactive-widget=resizes-content`: the fixed box is
+           the visual viewport's height, and the browser has already brought
+           the field into view. */
+        const viewport = Object.assign(new EventTarget(), { height: 460, offsetTop: 0 });
+        stubViewport(viewport);
+        stubLayout(viewport, { layout: 460 });
+        render(form);
+        await screen.findByRole("dialog");
+        act(() => screen.getByRole("textbox", { name: "City" }).focus());
+        act(() => {
+          viewport.dispatchEvent(new Event("resize"));
+        });
+        expect(container().style.bottom).toBe("");
+        expect(panel().style.paddingBottom).toBe("");
+        await new Promise((r) => requestAnimationFrame(r));
+        expect(screen.getByTestId("sheet-content").scrollTop).toBe(0);
+      });
+
+      it("moves nothing where there's no visual viewport", async () => {
+        stubViewport(undefined);
+        stubLayout({ offsetTop: 0 });
+        render(form);
+        await screen.findByRole("dialog");
+        act(() => screen.getByRole("textbox", { name: "City" }).focus());
+        expect(container().style.bottom).toBe("");
+        expect(cap()).toBe("");
+        expect(panel().style.paddingBottom).toBe("");
+        await new Promise((r) => requestAnimationFrame(r));
+        expect(screen.getByTestId("sheet-content").scrollTop).toBe(0);
+      });
+    });
   });
 
   describe("dark scope", () => {
