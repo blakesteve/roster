@@ -39,8 +39,9 @@ async function centerOf(
 }
 
 /* Fails loudly when the pointer is not over the target, rather than letting a
-   wheel or a press land on the page and a test pass for the wrong reason. */
-async function assertOver(context: Parameters<BrowserCommand>[0], selector: string) {
+   wheel or a press land on the page and a test pass for the wrong reason, and
+   says what is under the pointer instead. */
+async function assertOver(context: Parameters<BrowserCommand>[0], selector: string, at: Point) {
   const frame = await context.frame();
   try {
     /* A string, so this Node-side file needs no DOM types: it runs in the page. */
@@ -48,7 +49,24 @@ async function assertOver(context: Parameters<BrowserCommand>[0], selector: stri
       timeout: 1000,
     });
   } catch {
-    throw new Error(`real-input: the pointer is not over ${selector}`);
+    /* The pointer's point is the top page's; the story's frame may sit
+       anywhere in it, scaled. */
+    const box = await frame
+      .frameElement()
+      .then((el) => el.boundingBox())
+      .catch(() => null);
+    const under = await frame
+      .evaluate(
+        `(() => {
+          const scale = ${box ? box.width : 0} ? innerWidth / ${box ? box.width : 1} : 1;
+          const x = (${at.x} - ${box ? box.x : 0}) * scale;
+          const y = (${at.y} - ${box ? box.y : 0}) * scale;
+          const name = (el) => el ? el.tagName.toLowerCase() + [...el.attributes].filter((a) => a.name.startsWith("data-") || a.name === "role").map((a) => "[" + a.name + (a.value ? '="' + a.value + '"' : "") + "]").join("") : "nothing";
+          return "under it: " + name(document.elementFromPoint(x, y)) + "; hovered: " + name([...document.querySelectorAll(":hover")].pop());
+        })()`,
+      )
+      .catch(() => "the page didn't answer");
+    throw new Error(`real-input: the pointer is not over ${selector} (${under})`);
   }
 }
 
@@ -61,7 +79,7 @@ export const realWheel: BrowserCommand<[selector: string, deltaX: number, deltaY
 ) => {
   const { x, y } = await centerOf(context, selector);
   await context.page.mouse.move(x, y);
-  await assertOver(context, selector);
+  await assertOver(context, selector, { x, y });
   await context.page.mouse.wheel(deltaX, deltaY);
   /* A wheel scrolls asynchronously; give it a few frames to land. */
   await context.page.waitForTimeout(250);
@@ -78,7 +96,7 @@ export const realDrag: BrowserCommand<
   const start = await centerOf(context, selector, options);
   const mouse = context.page.mouse;
   await mouse.move(start.x, start.y);
-  await assertOver(context, selector);
+  await assertOver(context, selector, start);
   await mouse.down();
   await mouse.move(start.x + dx, start.y, { steps: options.steps ?? 12 });
   if (options.holdMs) await context.page.waitForTimeout(options.holdMs);
@@ -93,7 +111,7 @@ export const realClick: BrowserCommand<[selector: string, at?: { fx?: number; fy
 ) => {
   const { x, y } = await centerOf(context, selector, at);
   await context.page.mouse.move(x, y);
-  await assertOver(context, selector);
+  await assertOver(context, selector, { x, y });
   await context.page.mouse.click(x, y);
 };
 
@@ -108,7 +126,7 @@ export const realHover: BrowserCommand<[selector: string, at?: { fx?: number; fy
 ) => {
   const { x, y } = await centerOf(context, selector, at);
   await context.page.mouse.move(x, y, { steps: at.steps ?? 4 });
-  await assertOver(context, selector);
+  await assertOver(context, selector, { x, y });
 };
 
 /** A file for the commands below: its bytes as base64, or `size` zero bytes. */
