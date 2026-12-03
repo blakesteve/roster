@@ -2,6 +2,7 @@ import * as React from "react";
 
 /**
  * Makes sure a closed `Dialog` or `Sheet` leaves the page, and says so once.
+ * Navbar's menu panel takes the same watch, for the removal alone.
  *
  * Internal, and not exported from the package.
  *
@@ -45,6 +46,12 @@ import * as React from "react";
  * watched until the dialog leaves the page, because the backdrop has its own
  * transition and can be the part left behind. Reopening during the leave ends
  * the watch, and that close never reports; so does unmounting.
+ *
+ * Navbar's menu panel is a Headless UI `Transition` too, and the same
+ * turned-around entrance leaves it mounted at opacity 0 over the top of the
+ * page, where it takes the taps meant for the bar and what's under it. Its
+ * transition is keyed the same way; it has no `onAfterClose`, so nothing
+ * reports.
  */
 
 /** How long past its leave a closed dialog may stay mounted, with nothing running, before it counts as stuck. */
@@ -76,7 +83,7 @@ function report(c: Close, onAfterClose: (() => void) | undefined) {
 }
 
 export interface LeaveWatchdog {
-  /** For Headless UI's `Dialog`: changes when a stuck dialog is removed. */
+  /** For Headless UI's `Dialog`, or the `Transition` around Navbar's menu panel: changes when a stuck one is removed. */
   key: number;
   /** For the panel's `TransitionChild`, in place of `onAfterClose`. */
   afterLeave: () => void;
@@ -86,7 +93,10 @@ export interface LeaveWatchdog {
  * `ref` is on Headless UI's `Dialog`, the element that holds the backdrop and
  * the panel, `panelRef` is on its `DialogPanel`, and `open` is what that
  * `Dialog` is given. `leaveMs` is the leave's default length, the panel's and
- * the backdrop's, whichever is longer.
+ * the backdrop's, whichever is longer. For Navbar's menu, `ref` is on the
+ * `PopoverPanel`, the element that transitions, `panelRef` on the card inside
+ * it, whose content's own transitions don't count, and `leaveMs` is the
+ * longest its close runs: the entrance, turned around.
  */
 export function useLeaveWatchdog(
   ref: React.RefObject<HTMLElement | null>,

@@ -24,6 +24,7 @@ import { switchThumbVariants, switchTrackVariants } from "../../atoms/Switch/swi
 import { Menu, MenuButton, MenuCheckboxItem, MenuGroup, MenuItem, MenuItems, type MenuLinkProps } from "../../molecules/Menu/Menu";
 import { navbarVariants } from "./navbar-variants";
 import { useKeyFocus } from "../../../internal/key-focus";
+import { useLeaveWatchdog } from "../../../internal/leave-watchdog";
 
 /**
  * The theme rows' switch, drawn and nothing else.
@@ -431,6 +432,49 @@ function CloseOnNavigation({
   return null;
 }
 
+/* The longest a close of the menu panel runs: its own leave is 100ms, but a
+   close that cuts into the entrance runs the 200ms entrance back. */
+const PANEL_LEAVE_MS = 200;
+
+/*
+ * The menu panel's transition, with its close watched. When a close cuts into
+ * the entrance, Headless UI can give up on it without removing the panel, and
+ * the panel stays mounted at opacity 0 over the top of the page: taps meant
+ * for the bar and what's under it land on the panel's hidden controls, and
+ * they stay in the tab order. The same defect as a dialog's, and the same watch
+ * removes it (src/internal/leave-watchdog.ts): still mounted the longest
+ * close plus a margin after the close, with nothing running, the transition
+ * is remounted closed and the panel goes with it. A close that ends is
+ * untouched.
+ */
+function MobilePanelTransition({
+  open,
+  panel,
+  card,
+  children,
+}: {
+  open: boolean;
+  panel: React.RefObject<HTMLDivElement | null>;
+  card: React.RefObject<HTMLDivElement | null>;
+  children: React.ReactElement;
+}) {
+  const leave = useLeaveWatchdog(panel, card, open, PANEL_LEAVE_MS);
+  return (
+    <Transition
+      key={leave.key}
+      as={Fragment}
+      enter="rst:duration-200 rst:ease-out"
+      enterFrom="rst:opacity-0 rst:scale-95"
+      enterTo="rst:opacity-100 rst:scale-100"
+      leave="rst:duration-100 rst:ease-in"
+      leaveFrom="rst:opacity-100 rst:scale-100"
+      leaveTo="rst:opacity-0 rst:scale-95"
+    >
+      {children}
+    </Transition>
+  );
+}
+
 const Navbar = ({
   logoSrc,
   logoSize = "2rem",
@@ -548,6 +592,7 @@ const Navbar = ({
         };
 
   const mobilePanel = useRef<HTMLDivElement>(null);
+  const panelRoot = useRef<HTMLDivElement>(null);
   const hamburger = useRef<HTMLDivElement>(null);
 
   return (
@@ -800,16 +845,9 @@ const Navbar = ({
           {open && <CloseOnNavigation activePath={activePath} close={close} />}
 
           {/* Mobile Menu Panel */}
-          <Transition
-            as={Fragment}
-            enter="rst:duration-200 rst:ease-out"
-            enterFrom="rst:opacity-0 rst:scale-95"
-            enterTo="rst:opacity-100 rst:scale-100"
-            leave="rst:duration-100 rst:ease-in"
-            leaveFrom="rst:opacity-100 rst:scale-100"
-            leaveTo="rst:opacity-0 rst:scale-95"
-          >
+          <MobilePanelTransition open={open} panel={panelRoot} card={mobilePanel}>
             <PopoverPanel
+              ref={panelRoot}
               className="rst:absolute rst:top-0 rst:inset-x-0 rst:z-50 rst:origin-top-right rst:transform rst:p-[min(0.5rem,2.5vw)] rst:transition rst:md:hidden rst:nav-tight:block"
             >
               <div ref={mobilePanel} data-roster-mobile-panel className="rst:rounded-lg rst:elevation-anchored rst:ring rst:ring-black/5 rst:dark:ring-white/10 rst:divide-y rst:divide-gray-100 rst:dark:divide-gray-700 rst:bg-white rst:dark:bg-gray-800">
@@ -1042,7 +1080,7 @@ const Navbar = ({
                 )}
               </div>
             </PopoverPanel>
-          </Transition>
+          </MobilePanelTransition>
         </>
         );
       }}
