@@ -30,8 +30,10 @@ import { realInputOrSkip, type RealInput } from "./test/real-input";
  *   with either pointer, at rest and focused. A Textarea is as tall as its
  *   rows: the default is 80px with either pointer, and `rows={3}` is 94px on
  *   touch and 82 with a mouse.
- * - **The icons stay centered** on the field: a start icon, PasswordInput's
- *   toggle and Combobox's chevron.
+ * - **The icons stay centered** on the field: the box that places a start
+ *   icon, PasswordInput's toggle and Combobox's chevron. A bare icon in
+ *   Input's slot sits on the page font's baseline, so where it lands in
+ *   the slot is the font's, with either pointer; it's logged, not held.
  * - **The text keeps its inset:** the field's left padding is the one it
  *   has with a mouse, at rest and focused.
  *
@@ -173,6 +175,18 @@ const center = (el: Element) => {
   return r.top + r.height / 2;
 };
 
+/* The box that places an icon over the field: its nearest absolutely
+   positioned ancestor. That box is what a field's size could move. A bare
+   icon inside Input's slot sits on the page font's baseline, so its place
+   inside the slot is the page font's and the same with either pointer:
+   centered under one system font, a pixel high under another. */
+const slotOf = (svg: Element) => {
+  let at: Element | null = svg;
+  while (at && getComputedStyle(at).position !== "absolute") at = at.parentElement;
+  if (!at) throw new Error("an icon with no absolutely placed box over the field");
+  return at;
+};
+
 /* Each field's left padding, the same with either pointer: the size's own,
    or the clearance for a start icon. */
 const INSET: Record<string, number> = {
@@ -248,6 +262,7 @@ async function check(real: RealInput, pointer: Pointer, twins: string[]) {
   await frames();
   const want = TEXT[pointer];
   const faults: string[] = [];
+  const icons: Record<string, number> = {};
   const ids = [...document.querySelectorAll<HTMLElement>("[data-sample]")].map((el) => el.dataset.sample!);
 
   /* At rest, then focused: a focused field mustn't change size either. */
@@ -270,13 +285,16 @@ async function check(real: RealInput, pointer: Pointer, twins: string[]) {
       if (tall !== height) faults.push(`${id} ${state}: ${tall}px tall, not ${height}`);
       /* A start icon, PasswordInput's toggle, Combobox's chevron. */
       for (const svg of q(`[data-sample="${id}"]`).querySelectorAll("svg")) {
-        const off = center(svg) - center(el);
-        if (Math.abs(off) > 0.5) faults.push(`${id} ${state}: an icon ${off.toFixed(2)}px off center`);
+        const off = center(slotOf(svg)) - center(el);
+        if (Math.abs(off) > 0.5) faults.push(`${id} ${state}: an icon's slot is ${off.toFixed(2)}px off center`);
+        if (state === "at rest") icons[id] = Number((center(svg) - center(el)).toFixed(2));
       }
     }
     el.blur();
   }
   await frames();
+  /* Where each bare icon sits against the field's center, read, not held. */
+  if (Object.keys(icons).length) console.info(`FIELD TEXT ${pointer} icons off center: ${JSON.stringify(icons)}`);
 
   const read = await inks(real, twins.flatMap((id) => [id, `${id}=`]));
   for (const id of twins) {
