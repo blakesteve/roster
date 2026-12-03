@@ -6,8 +6,14 @@ export const inputVariants = /* @__PURE__ */ cva(
      `size={fieldSize ?? null}` typechecks and `defaultVariants` cannot catch it
      — and because padding moved out of this base into the size scale, a null
      size produced a field with no height AND no horizontal padding, text flush
-     against the border. `cn()` is tailwind-merge, so a real size still wins. */
-  "rst:font-ui rst:flex rst:w-full rst:rounded-md rst:border rst:h-10 rst:px-4 rst:text-sm rst:ring-offset-background rst:focus-visible:ring-offset-2 rst:file:border-0 rst:file:bg-transparent rst:file:text-sm rst:file:font-medium rst:focus-visible:outline-hidden rst:focus-visible:ring-2 rst:focus-visible:ring-ring rst:disabled:cursor-not-allowed rst:disabled:opacity-50 rst:transition-all",
+     against the border. `cn()` is tailwind-merge, so a real size still wins.
+
+     The text is 16px on a touch screen (a coarse primary pointer) and 14px
+     with a mouse or trackpad. iOS zooms the page when a field under 16px
+     takes focus, and doesn't zoom it back. The height doesn't change at any
+     size, and the placeholder inherits the field's size: no variant gives it
+     one. */
+  "rst:font-ui rst:flex rst:w-full rst:rounded-md rst:border rst:h-10 rst:px-4 rst:text-sm rst:pointer-coarse:text-base rst:ring-offset-background rst:focus-visible:ring-offset-2 rst:file:border-0 rst:file:bg-transparent rst:file:text-sm rst:file:font-medium rst:focus-visible:outline-hidden rst:focus-visible:ring-2 rst:focus-visible:ring-ring rst:disabled:cursor-not-allowed rst:disabled:opacity-50 rst:transition-all",
   {
     variants: {
       variant: {

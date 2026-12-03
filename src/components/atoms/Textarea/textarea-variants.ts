@@ -1,7 +1,13 @@
 import { cva } from "class-variance-authority";
 
 export const textareaVariants = /* @__PURE__ */ cva(
-  "rst:font-ui rst:flex rst:w-full rst:min-h-[80px] rst:rounded-md rst:border rst:py-2.5 rst:px-4 rst:text-sm rst:ring-offset-background rst:focus-visible:ring-offset-2 rst:focus-visible:outline-hidden rst:focus-visible:ring-2 rst:focus-visible:ring-ring rst:disabled:cursor-not-allowed rst:disabled:opacity-50 rst:transition-colors rst:custom-scrollbar",
+  /* The text is 16px on a touch screen (a coarse primary pointer) and 14px
+     with a mouse or trackpad, as in Input: iOS zooms the page when a field
+     under 16px takes focus, and doesn't zoom it back. The placeholder
+     inherits the field's size; no variant gives it one. The 80px floor
+     holds the default two rows either way; from three rows the field grows
+     4px a row on touch: `rows={3}` is 94px there and 82 with a mouse. */
+  "rst:font-ui rst:flex rst:w-full rst:min-h-[80px] rst:rounded-md rst:border rst:py-2.5 rst:px-4 rst:text-sm rst:pointer-coarse:text-base rst:ring-offset-background rst:focus-visible:ring-offset-2 rst:focus-visible:outline-hidden rst:focus-visible:ring-2 rst:focus-visible:ring-ring rst:disabled:cursor-not-allowed rst:disabled:opacity-50 rst:transition-colors rst:custom-scrollbar",
   {
     variants: {
       variant: {
