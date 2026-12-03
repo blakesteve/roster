@@ -1,16 +1,21 @@
-/* For checks of how an overlay leaves: Dialog's and Sheet's. */
+/* For checks of how an overlay leaves: Dialog's, Sheet's, and Navbar's menu panel's. */
 
 const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 
 /**
- * Stalls Headless UI's leave on `el`, as if the leave had never ended: it
- * hands Headless UI one transition whose end never comes, so Headless UI
- * waits on it forever and never calls `afterLeave`. That is the end state a
- * close cut into the entrance can leave behind, made certain.
+ * Stalls Headless UI's transition on `el`, as if it had never ended: it hands
+ * Headless UI one transition whose end never comes, so Headless UI waits on it
+ * forever. Applied once `el` is open, the leave never ends and `afterLeave`
+ * never comes: the end state a close cut into the entrance can leave behind,
+ * made certain. Applied as `el` mounts, the entrance never ends, so a close
+ * takes Headless UI's turned-around path.
  *
- * Only Headless UI is fooled. It asks `el` itself; anything that asks an
- * ancestor with `{ subtree: true }` still sees the element's real
- * transitions, which run and finish as usual, so nothing is left running.
+ * Anything that asks `el` with no options gets the stall, as Headless UI does:
+ * so do `transitionRunsOn` below and the waits in `end-states.ts`, which see
+ * nothing running. Asked with `{ subtree: true }`, `el` or an ancestor answers
+ * with the element's real transitions, which run and finish as usual; Roster's
+ * own watch on a closed overlay asks that way. A check that wants `el`'s own
+ * real transitions reads them from `document.getAnimations()`.
  */
 export function stallLeave(el: HTMLElement) {
   const never = Object.create(CSSTransition.prototype) as CSSTransition;
@@ -18,7 +23,8 @@ export function stallLeave(el: HTMLElement) {
     finished: { value: new Promise(() => {}) },
     playState: { value: "paused" },
   });
-  el.getAnimations = () => [never];
+  const own = el.getAnimations.bind(el);
+  el.getAnimations = (options?: GetAnimationsOptions) => (options?.subtree ? own(options) : [never]);
 }
 
 /**

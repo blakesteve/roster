@@ -5,6 +5,7 @@ import { Menu, MenuButton } from "../../molecules/Menu/Menu";
 import { realInputOrSkip, type RealInput } from "../../../test/real-input";
 import { MenuButtons524 } from "../../../test/MenuButtons524";
 import { NAVBAR, TWIN, closed, ringOn, type Pair } from "../../../test/navbar-rings";
+import { stallLeave } from "../../../test/leave";
 
 /**
  * Navbar's promises, checked in Chromium: its accessibility tree and its
@@ -499,5 +500,153 @@ export const TheMenuButtonsRingForTheKeyboardAlone: Story = {
       document.documentElement.classList.remove("dark");
       await real.page.viewport(1280, 720);
     }
+  },
+};
+
+/* ── A close that never ends ──────────────────────────────────────────── */
+
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+/* The element that transitions: the `PopoverPanel` around the menu's card. */
+const menuPanel = () => document.querySelector<HTMLElement>("[data-roster-mobile-panel]")?.parentElement ?? null;
+const menuButton = () => document.querySelector<HTMLElement>(NAVBAR.menu)!;
+const brand = () => document.querySelector<HTMLElement>(NAVBAR.before)!;
+/* What a tap at the middle of `el` lands on. */
+const tapOn = (el: HTMLElement) => {
+  const r = el.getBoundingClientRect();
+  const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+  if (hit && el.contains(hit)) return "itself";
+  const panel = menuPanel();
+  return hit && panel?.contains(hit) ? "the panel" : (hit?.tagName.toLowerCase() ?? "nothing");
+};
+/* Headless UI's marks on the panel, in a fixed order. */
+const marks = (el: Element) => ["data-closed", "data-enter", "data-leave", "data-transition"].filter((m) => el.hasAttribute(m)).join(" ");
+/* A transition on the element itself, read from the document: a stalled
+   element asked the way Headless UI asks answers with the stall. */
+const transitionRunsOnItself = (el: Element) =>
+  document.getAnimations().some((a) => (a.effect as KeyframeEffect | null)?.target === el && "transitionProperty" in a && a.playState === "running");
+
+/* Opens the menu from the keys, and waits for the panel to finish entering:
+   opaque, nothing running, focus on its close button, and, unless the
+   entrance is stalled, Headless UI's marks gone. */
+async function openMenu(real: RealInput, entranceEnds: boolean) {
+  menuButton().focus();
+  await real.commands.realPress(["Enter"]);
+  await waitFor(
+    () => {
+      const panel = menuPanel();
+      expect(panel).not.toBeNull();
+      expect(document.activeElement).toBe(document.querySelector(NAVBAR.close));
+      expect(getComputedStyle(panel!).opacity).toBe("1");
+      expect(transitionRunsOnItself(panel!)).toBe(false);
+      if (entranceEnds) expect(marks(panel!)).toBe("");
+    },
+    { timeout: 3000 },
+  );
+}
+
+/* Every frame from the Escape until the panel leaves the page or `ms` pass:
+   when it went, and how it was in the last frame it was there. */
+async function watchTheClose(pressedAt: number, ms: number) {
+  let last = "";
+  while (performance.now() - pressedAt < ms) {
+    const panel = menuPanel();
+    if (!panel) return { goneAfter: Math.round(performance.now() - pressedAt), last };
+    last = `opacity ${getComputedStyle(panel).opacity} [${marks(panel)}], a tap on the menu button lands on ${tapOn(menuButton())}, on the brand ${tapOn(brand())}`;
+    await frame();
+  }
+  return { goneAfter: null, last };
+}
+
+type Stall = "the entrance turned around" | "a leave that never ends";
+
+/* Opens the menu, stalls it the one way, closes it with Escape, and says what
+   followed: how the panel was in its last frame on the page, when it went,
+   where taps and focus land after, and whether the menu opens again. */
+async function stalledClose(real: RealInput, canvas: HTMLElement, stall: Stall) {
+  let observer: MutationObserver | null = null;
+  await real.page.viewport(375, 700);
+  try {
+    await waitFor(() => expect(window.innerWidth).toBe(375));
+    if (stall === "the entrance turned around") {
+      /* Stalled in the microtask after the panel mounts, before Headless UI's
+         first read of its transitions, three frames on. */
+      observer = new MutationObserver(() => {
+        const panel = menuPanel();
+        if (!panel) return;
+        stallLeave(panel);
+        observer?.disconnect();
+      });
+      observer.observe(canvas, { childList: true, subtree: true });
+      await openMenu(real, false);
+    } else {
+      await openMenu(real, true);
+      stallLeave(menuPanel()!);
+    }
+    /* Watched from before the press, so a slow trip for the key can't skip
+       the frames the panel sits stuck in. */
+    const pressedAt = performance.now();
+    const watching = watchTheClose(pressedAt, 3000);
+    await real.commands.realPress(["Escape"]);
+    const { goneAfter, last } = await watching;
+    console.info(`NAVBAR STALLED ${chromium() ? "chromium" : "webkit"} ${stall}: gone ${goneAfter === null ? "never" : `${goneAfter}ms after Escape`}, last ${last}`);
+    if (goneAfter === null) return `never gone, last ${last}`;
+    await wait(100);
+    /* The watch can't act sooner than 500ms after the close reaches the
+       page, which is after the press: sooner, and something else removed it. */
+    const gone = goneAfter >= 490 ? "gone after the leave and the margin" : `gone too soon, ${goneAfter}ms`;
+    const focus = document.activeElement === menuButton() ? "the menu button" : (document.activeElement?.textContent?.trim() ?? "nothing");
+    const after = `then a tap on the menu button lands on ${tapOn(menuButton())}, on the brand ${tapOn(brand())}`;
+    /* The page is live again: the menu opens, and closes. */
+    await openMenu(real, true);
+    await real.commands.realPress(["Escape"]);
+    await closed(NAVBAR);
+    return `last ${last}; ${gone}; ${after}; focus on ${focus}; opens again`;
+  } finally {
+    observer?.disconnect();
+    await real.page.viewport(1280, 720);
+  }
+}
+
+const StalledFixture = () => (
+  <div style={{ minHeight: 700 }}>
+    <Navbar logoSrc={LOGO} brandName="Tidewater" position="static" items={[{ label: "Charts", path: "/charts" }]} />
+  </div>
+);
+
+const goneAndLive = (marked: string) =>
+  `last opacity 0 [${marked}], a tap on the menu button lands on the panel, on the brand the panel; ` +
+  "gone after the leave and the margin; then a tap on the menu button lands on itself, on the brand itself; focus on the menu button; opens again";
+
+/**
+ * A close Headless UI never finishes still takes the menu panel off the page.
+ * After an Escape during the panel's entrance, Headless UI can give up without
+ * removing it (`src/internal/leave-watchdog.ts`): mounted at opacity 0 over
+ * the top of the page, where a tap meant for the menu button or the brand
+ * lands on the hidden panel instead. Made certain with `stallLeave`: here the panel is
+ * stalled as it mounts, so Headless UI's entrance never ends and the Escape
+ * turns it around, as in the real defect. It's seen stuck, at opacity 0 and
+ * over the bar, then gone after the leave and the margin, with the bar taking
+ * taps, focus on the menu button, and the menu opening again. Without the
+ * watch the panel never goes, and this fails.
+ */
+export const TheMenuPanelGoesWhenItsEntranceStalls: Story = {
+  tags: ["real-input"],
+  render: () => <StalledFixture />,
+  play: async ({ canvasElement }) => {
+    const real = realInputOrSkip();
+    if (!real) return;
+    await expect(await stalledClose(real, canvasElement, "the entrance turned around")).toBe(goneAndLive("data-closed data-enter data-transition"));
+  },
+};
+
+/** The same, stalled once the panel is open, so the Escape starts a leave that never ends. */
+export const TheMenuPanelGoesWhenItsLeaveStalls: Story = {
+  tags: ["real-input"],
+  render: () => <StalledFixture />,
+  play: async ({ canvasElement }) => {
+    const real = realInputOrSkip();
+    if (!real) return;
+    await expect(await stalledClose(real, canvasElement, "a leave that never ends")).toBe(goneAndLive("data-closed data-leave data-transition"));
   },
 };
