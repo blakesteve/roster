@@ -1159,7 +1159,38 @@ takes none of it.
 Unit tests assert the three components resolve to the same height at every
 shared size, so they cannot drift apart. `Button` also has `xs`, `compact` and `icon`,
 which neither field has an equivalent for. `Textarea` is not on this scale — it
-is multi-line, so the answer there is a min-height rather than a height.
+is multi-line, so the answer there is a min-height rather than a height. Its
+80px min-height holds the default two rows with either pointer. A row is 20px
+with a mouse and 24px on touch
+([Field text on touch screens](#field-text-on-touch-screens)), so from three
+rows a `Textarea` is 4px a row taller on touch: `rows={3}` is 82px with a mouse
+and 94px on touch.
+
+#### Field text on touch screens
+
+On a touch screen (a coarse primary pointer) the field's text and placeholder
+are 16px, and 14px with a mouse or trackpad. iOS zooms the page when a field
+under 16px takes focus, and doesn't zoom it back. The field's height doesn't
+change. Don't set a smaller text size on a field.
+
+- **`Input`**, at every size: 16px on a 24px line on touch, 14px on 20px with a
+  mouse, at the heights in the table above.
+- **`PasswordInput`** is an `Input`, so it follows the same rule.
+- **`Combobox`**'s input takes `Input`'s classes, so it follows the same rule at
+  every size.
+- **`Textarea`**: 16px on a 24px line on touch, 14px on 20px with a mouse. It's
+  the one field whose height moves: its 80px floor holds the default two rows
+  either way, and from three rows it's 4px a row taller on touch (`rows={3}` is
+  94px, against 82px).
+
+An `inputClassName` or `textareaClassName` that sets a text size wins over this
+with either pointer, since your app's utilities sit in a layer above Roster's
+([Cascade layers](#cascade-layers)). Under 16px, iOS zooms on that field again.
+An `rst:` size there is different: `cn` swaps it for the mouse size only, and
+the field is still 16px on touch.
+A field's label, helper and error text, `Combobox`'s options, `Select`'s and
+`MultiSelect`'s buttons, and a file input's button stay as they are: none takes
+typing focus, and a file input opens a picker rather than a keyboard.
 
 ### Toasts
 
