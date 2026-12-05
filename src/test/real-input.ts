@@ -8,7 +8,7 @@ export type RealFile = { name: string; mimeType: string; base64?: string; size?:
 
 export interface RealInput {
   commands: {
-    realWheel: (selector: string, deltaX: number, deltaY: number) => Promise<void>;
+    realWheel: (selector: string, deltaX: number, deltaY: number, at?: { fx?: number; fy?: number }) => Promise<void>;
     realDrag: (
       selector: string,
       dx: number,
