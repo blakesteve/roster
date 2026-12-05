@@ -1088,9 +1088,20 @@ also tells you something true: the thing you are styling is a `<button>`, so
 `placeholder:` and `disabled:` behave differently on it than they would on an
 `<input>`.
 
-These merge last and win, not because they come later in the attribute (CSS
-ignores that) but because `cn` is tailwind-merge and deletes the class they
-conflict with.
+These win over the component's own classes, though not because they come
+later in the attribute: CSS ignores that. How depends on the class:
+
+- **An unprefixed class from your app wins by layer.** `cn` keeps it beside
+  Roster's, and your app's utilities sit in a layer above Roster's
+  ([Cascade layers](#cascade-layers)), so it outranks every Roster class for
+  the same property, the component's hover, focus and dark ones included.
+- **An `rst:` class wins because `cn` is tailwind-merge** under the `rst`
+  prefix: it deletes the component's classes it conflicts with under the same
+  variants, and no others. An `rst:bg-white` replaces the component's resting
+  fill and leaves its `rst:hover:` and `rst:dark:` fills in place; an
+  `rst:p-4` takes both `rst:px-4` and `rst:py-2`. It paints only if Roster's
+  stylesheet ships it: an `rst:` class Roster doesn't use deletes Roster's
+  and paints nothing.
 
 ### Your own `id` and `aria-describedby`
 
