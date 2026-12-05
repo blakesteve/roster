@@ -70,14 +70,15 @@ async function assertOver(context: Parameters<BrowserCommand>[0], selector: stri
   }
 }
 
-/** Wheel over the middle of `selector`. */
-export const realWheel: BrowserCommand<[selector: string, deltaX: number, deltaY: number]> = async (
+/** Wheel over `selector`, at a fraction of its box: the middle by default. */
+export const realWheel: BrowserCommand<[selector: string, deltaX: number, deltaY: number, at?: { fx?: number; fy?: number }]> = async (
   context,
   selector,
   deltaX,
   deltaY,
+  at = {},
 ) => {
-  const { x, y } = await centerOf(context, selector);
+  const { x, y } = await centerOf(context, selector, at);
   await context.page.mouse.move(x, y);
   await assertOver(context, selector, { x, y });
   await context.page.mouse.wheel(deltaX, deltaY);
@@ -243,7 +244,7 @@ export const realInputCommands = { realWheel, realDrag, realClick, realHover, re
 
 declare module "vitest/browser" {
   interface BrowserCommands {
-    realWheel: (selector: string, deltaX: number, deltaY: number) => Promise<void>;
+    realWheel: (selector: string, deltaX: number, deltaY: number, at?: { fx?: number; fy?: number }) => Promise<void>;
     realDrag: (
       selector: string,
       dx: number,

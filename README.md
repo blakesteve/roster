@@ -2599,6 +2599,12 @@ shows. It's read with a style query; a browser without one switches at 768px. A 
 draws narrower than its floor: its own size if it's square, and 2rem (or its width, if smaller)
 if you gave it `logoWidth` or `logoHeight`.
 
+A menu taller than the screen scrolls, close button and all, so its last item can be reached
+under a sticky or fixed bar, and a swipe or a wheel at its end stays in it. A menu that fits
+is as it was. What a slot draws with absolute position against an element of its own, such as
+a search's suggestions under its field, stays inside the menu and scrolls with it; a popup that
+opens in a portal, as `Menu`'s does, is drawn over the page.
+
 ### Slider
 
 A value picked along a track: tapped, dragged, stepped with the keys, or set
