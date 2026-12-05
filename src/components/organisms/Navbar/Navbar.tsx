@@ -850,7 +850,14 @@ const Navbar = ({
               ref={panelRoot}
               className="rst:absolute rst:top-0 rst:inset-x-0 rst:z-50 rst:origin-top-right rst:transform rst:p-[min(0.5rem,2.5vw)] rst:transition rst:md:hidden rst:nav-tight:block"
             >
-              <div ref={mobilePanel} data-roster-mobile-panel className="rst:rounded-lg rst:elevation-anchored rst:ring rst:ring-black/5 rst:dark:ring-white/10 rst:divide-y rst:divide-gray-100 rst:dark:divide-gray-700 rst:bg-white rst:dark:bg-gray-800">
+              {/* A card taller than the screen scrolls as one, close button
+                  and all: under a sticky or fixed bar, sticky by default, the
+                  page can't bring its end into view. Its room is the screen
+                  less the panel's padding above and below it, and a swipe or
+                  a wheel at its end stays in it. A focused item is scrolled
+                  clear of the edge by more than its ring, so the scroll never
+                  cuts the ring. */}
+              <div ref={mobilePanel} data-roster-mobile-panel className="rst:max-h-[calc(100dvh-min(1rem,5vw))] rst:overflow-y-auto rst:overscroll-contain rst:scroll-py-2 rst:rounded-lg rst:elevation-anchored rst:ring rst:ring-black/5 rst:dark:ring-white/10 rst:divide-y rst:divide-gray-100 rst:dark:divide-gray-700 rst:bg-white rst:dark:bg-gray-800">
                 <div className="rst:px-[min(1.25rem,6.25vw)] rst:pt-5 rst:pb-6">
                   <div className="rst:[container-type:inline-size]">
                     <div className="rst:flex rst:flex-wrap rst:items-center">
