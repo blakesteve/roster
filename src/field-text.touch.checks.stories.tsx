@@ -30,12 +30,21 @@ import { realInputOrSkip, type RealInput } from "./test/real-input";
  *   with either pointer, at rest and focused. A Textarea is as tall as its
  *   rows: the default is 80px with either pointer, and `rows={3}` is 94px on
  *   touch and 82 with a mouse.
- * - **The icons stay centered** on the field: the box that places a start
- *   icon, PasswordInput's toggle and Combobox's chevron. A bare icon in
- *   Input's slot sits on the page font's baseline, so where it lands in
- *   the slot is the font's, with either pointer; it's logged, not held.
+ * - **The icons stay centered** on the field, at rest and focused: a start
+ *   icon, PasswordInput's toggle and Combobox's chevron, and the box that
+ *   places each one.
  * - **The text keeps its inset:** the field's left padding is the one it
  *   has with a mouse, at rest and focused.
+ *
+ * **Every kind of icon is centered in Input's slots,** with each pointer: a
+ * block svg, Font Awesome's inline-block one, an inline-block stand-in for an
+ * icon font's element, and a glyph, in the start and end slots at every size,
+ * under the page's font and two that put an inline icon off on a plain block,
+ * at 100% and 200% text. Each is read twice on the same element: as the slot
+ * is, a flex row, and with that row's two classes taken off, the plain block
+ * it was. The block svg paints the same pixels both ways; the inline-block
+ * stand-in is off center on the plain block, so each font tests something; a
+ * glyph is held by its box, never its ink.
  *
  * Checks, not documentation: hidden from the sidebar and the docs page.
  */
@@ -176,10 +185,7 @@ const center = (el: Element) => {
 };
 
 /* The box that places an icon over the field: its nearest absolutely
-   positioned ancestor. That box is what a field's size could move. A bare
-   icon inside Input's slot sits on the page font's baseline, so its place
-   inside the slot is the page font's and the same with either pointer:
-   centered under one system font, a pixel high under another. */
+   positioned ancestor. */
 const slotOf = (svg: Element) => {
   let at: Element | null = svg;
   while (at && getComputedStyle(at).position !== "absolute") at = at.parentElement;
@@ -201,10 +207,8 @@ const INSET: Record<string, number> = {
   "textarea-3": 16,
 };
 
-/* The width of the text's ink in `el`, in CSS pixels: every pixel at least
-   half as far from the field's fill as the darkest one. The runner scales
-   its frame, so the shot is divided back by its scale. */
-async function inkOf(real: RealInput, el: HTMLElement): Promise<number> {
+/* `el` as the browser painted it. */
+async function pixels(real: RealInput, el: Element): Promise<ImageData> {
   const shooter = real.page as unknown as { screenshot: (o: object) => Promise<string | { base64: string }> };
   const shot = await shooter.screenshot({ element: el, base64: true, save: false });
   const img = new Image();
@@ -215,7 +219,14 @@ async function inkOf(real: RealInput, el: HTMLElement): Promise<number> {
   c.height = img.height;
   const ctx = c.getContext("2d", { willReadFrequently: true })!;
   ctx.drawImage(img, 0, 0);
-  const { data, width, height } = ctx.getImageData(0, 0, c.width, c.height);
+  return ctx.getImageData(0, 0, c.width, c.height);
+}
+
+/* The width of the text's ink in `el`, in CSS pixels: every pixel at least
+   half as far from the field's fill as the darkest one. The runner scales
+   its frame, so the shot is divided back by its scale. */
+async function inkOf(real: RealInput, el: HTMLElement): Promise<number> {
+  const { data, width, height } = await pixels(real, el);
   const scale = width / el.getBoundingClientRect().width;
   /* The fill: a pixel in the left padding, halfway down the first line. */
   const at = (x: number, y: number) => (y * width + x) * 4;
@@ -262,7 +273,6 @@ async function check(real: RealInput, pointer: Pointer, twins: string[]) {
   await frames();
   const want = TEXT[pointer];
   const faults: string[] = [];
-  const icons: Record<string, number> = {};
   const ids = [...document.querySelectorAll<HTMLElement>("[data-sample]")].map((el) => el.dataset.sample!);
 
   /* At rest, then focused: a focused field mustn't change size either. */
@@ -283,18 +293,18 @@ async function check(real: RealInput, pointer: Pointer, twins: string[]) {
       const tall = el.getBoundingClientRect().height;
       const height = Number(q(`[data-sample="${id}"]`).dataset.height ?? THREE_ROWS[pointer]);
       if (tall !== height) faults.push(`${id} ${state}: ${tall}px tall, not ${height}`);
-      /* A start icon, PasswordInput's toggle, Combobox's chevron. */
+      /* A start icon, PasswordInput's toggle, Combobox's chevron, and the
+         box that places each. */
       for (const svg of q(`[data-sample="${id}"]`).querySelectorAll("svg")) {
-        const off = center(slotOf(svg)) - center(el);
-        if (Math.abs(off) > 0.5) faults.push(`${id} ${state}: an icon's slot is ${off.toFixed(2)}px off center`);
-        if (state === "at rest") icons[id] = Number((center(svg) - center(el)).toFixed(2));
+        const slot = center(slotOf(svg)) - center(el);
+        if (Math.abs(slot) > 0.5) faults.push(`${id} ${state}: an icon's slot is ${slot.toFixed(2)}px off center`);
+        const off = center(svg) - center(el);
+        if (Math.abs(off) > 0.5) faults.push(`${id} ${state}: an icon is ${off.toFixed(2)}px off center`);
       }
     }
     el.blur();
   }
   await frames();
-  /* Where each bare icon sits against the field's center, read, not held. */
-  if (Object.keys(icons).length) console.info(`FIELD TEXT ${pointer} icons off center: ${JSON.stringify(icons)}`);
 
   const read = await inks(real, twins.flatMap((id) => [id, `${id}=`]));
   for (const id of twins) {
@@ -305,6 +315,159 @@ async function check(real: RealInput, pointer: Pointer, twins: string[]) {
     /* An eighth apart at 14 against 16; a few percent covers the edge
        pixels a lighter ink loses to the threshold. */
     if (Math.abs(ratio - 1) > 0.04) faults.push(`${id}: the placeholder paints ${ratio.toFixed(3)} of the value's width: it has a size of its own`);
+  }
+  await expect(faults).toEqual([]);
+}
+
+/* ── Icons in a field ───────────────────────────────────────────────────── */
+
+/* What an app passes as `startIcon` or `endIcon`, by how it lays out. */
+const KINDS = {
+  /* A block: the preflight makes an svg one, so it's its own box. */
+  svg: (
+    <svg viewBox="0 0 20 20" className="rst:h-4 rst:w-4" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true">
+      <circle cx="8.5" cy="8.5" r="5.5" />
+      <path d="m13 13 4 4" />
+    </svg>
+  ),
+  /* Font Awesome's: inline-block, an eighth of an em under the baseline. */
+  "font-awesome": icon,
+  /* An icon font's element: inline-block, on the baseline. */
+  "inline-block": <span aria-hidden="true" style={{ display: "inline-block", width: "1rem", height: "1rem", background: "currentColor" }} />,
+  /* A glyph, held by its box: where its ink sits in the box is its font's. */
+  glyph: <span aria-hidden="true">@</span>,
+};
+type Kind = keyof typeof KINDS;
+
+/* The page's own font, then two that put an inline icon off on a plain
+   block, each followed by its metric twin on Linux. */
+const FONTS = ["", 'Arial, "Liberation Sans", sans-serif', '"Courier New", "Liberation Mono", monospace'];
+
+/* The two classes that make the slot a flex row. Taken off, it's the plain
+   block it was: the same element, read the way it used to lay out. */
+const FLEX_ROW = ["rst:flex", "rst:items-center"];
+
+/* No pointer reaches the fields, so nothing is hovered between two shots. */
+const ICONS = (
+  <div data-icons="" style={{ pointerEvents: "none" }}>
+    {(Object.keys(KINDS) as Kind[]).map((kind) => (
+      <div key={kind} data-kind={kind}>
+        {(["start", "end"] as const).flatMap((slot) =>
+          (["sm", "default", "lg"] as const).map((size) => (
+            <div key={`${slot} ${size}`} data-icon-sample={`${kind} ${slot} ${size}`} style={{ width: 240, paddingBottom: 8 }}>
+              <Input
+                size={size}
+                label={`${kind}, ${slot}, ${size}`}
+                placeholder="Search"
+                startIcon={slot === "start" ? KINDS[kind] : undefined}
+                endIcon={slot === "end" ? KINDS[kind] : undefined}
+              />
+            </div>
+          )),
+        )}
+      </div>
+    ))}
+  </div>
+);
+
+type Reading = { id: string; kind: Kind; field: Element; slot: Element; mark: Element };
+
+const readings = (): Reading[] =>
+  [...document.querySelectorAll<HTMLElement>("[data-icon-sample]")].map((sample) => {
+    const id = sample.dataset.iconSample!;
+    const slot = [...sample.querySelectorAll("div")].find((el) => getComputedStyle(el).position === "absolute");
+    const mark = slot?.firstElementChild;
+    if (!slot || !mark) throw new Error(`${id}: no icon in a slot`);
+    return { id, kind: id.split(" ")[0] as Kind, field: q("input", sample), slot, mark };
+  });
+
+/* Two frames, then every transition the last change started, to its end: a
+   field's `transition-all` takes a new text size over its duration. */
+const settle = async () => {
+  await frames();
+  await Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined)));
+  await frames(1);
+};
+
+/* Pixels that differ between two shots of `shot`, inside each of `marks`
+   and a pixel around it. Only there: in Chromium at 200% text, a field's
+   right edge and rounded corners changed between two shots with nothing
+   changed between them. */
+const differ = (a: ImageData, b: ImageData, shot: Element, marks: Element[]) => {
+  if (a.width !== b.width || a.height !== b.height) return Infinity;
+  const at = shot.getBoundingClientRect();
+  const scale = a.width / at.width;
+  let n = 0;
+  for (const mark of marks) {
+    const r = mark.getBoundingClientRect();
+    const [x0, y0] = [r.left - at.left - 1, r.top - at.top - 1].map((v) => Math.max(0, Math.floor(v * scale)));
+    const x1 = Math.min(a.width, Math.ceil((r.right - at.left + 1) * scale));
+    const y1 = Math.min(a.height, Math.ceil((r.bottom - at.top + 1) * scale));
+    for (let y = y0; y < y1; y++)
+      for (let x = x0; x < x1; x++) {
+        const i = (y * a.width + x) * 4;
+        if (a.data[i] !== b.data[i] || a.data[i + 1] !== b.data[i + 1] || a.data[i + 2] !== b.data[i + 2] || a.data[i + 3] !== b.data[i + 3]) n++;
+      }
+  }
+  return n;
+};
+
+/* Every icon's box within half a pixel of its field's center, under each
+   font and text size, with the slot's box too. Then the same element as a
+   plain block: the block svg mustn't move a pixel, and the inline-block
+   stand-in must be off, or the font tests nothing. What the plain block did
+   to each kind is logged. */
+async function centersIcons(real: RealInput, pointer: Pointer) {
+  const faults: string[] = [];
+  const html = document.documentElement;
+  const fields = q("[data-icons]");
+  const svgs = q('[data-kind="svg"]');
+  const all = readings();
+  const had = all.map(({ slot }) => FLEX_ROW.filter((c) => slot.classList.contains(c)));
+  const off = ({ mark, field }: Reading) => center(mark) - center(field);
+  try {
+    for (const scale of [1, 2]) {
+      html.style.fontSize = `${16 * scale}px`;
+      for (const font of FONTS) {
+        fields.style.fontFamily = font;
+        await settle();
+        const where = `${font ? font.split(",")[0].replace(/"/g, "") : "the page font"} at ${scale * 100}%`;
+
+        /* As the slot is. */
+        const now = all.map(off);
+        all.forEach(({ id, slot, field }, i) => {
+          const slotOff = center(slot) - center(field);
+          if (Math.abs(slotOff) > 0.5) faults.push(`${id}, ${where}: the slot is ${slotOff.toFixed(2)}px off center`);
+          if (Math.abs(now[i]) > 0.5) faults.push(`${id}, ${where}: the icon's box is ${now[i].toFixed(2)}px off center`);
+        });
+        svgs.scrollIntoView({ block: "start" });
+        await settle();
+        const painted = await pixels(real, svgs);
+
+        /* The same elements as a plain block, then back. */
+        all.forEach(({ slot }, i) => slot.classList.remove(...had[i]));
+        await settle();
+        const was = all.map(off);
+        const plainPainted = await pixels(real, svgs);
+        all.forEach(({ slot }, i) => slot.classList.add(...had[i]));
+
+        const n = differ(painted, plainPainted, svgs, all.filter((r) => r.kind === "svg").map((r) => r.mark));
+        if (n) faults.push(`the block svgs, ${where}: ${n} pixels paint differently than on a plain block`);
+        all.forEach(({ id, kind }, i) => {
+          if (kind === "svg" && was[i] !== now[i]) faults.push(`${id}, ${where}: the block svg's box is ${now[i].toFixed(2)}px off center, and ${was[i].toFixed(2)} on a plain block`);
+          if (kind === "inline-block" && Math.abs(was[i]) < 1) faults.push(`${id}, ${where}: a plain block put the stand-in only ${was[i].toFixed(2)}px off, so this font tests nothing`);
+        });
+        const span = (kind: Kind) => {
+          const v = was.filter((_, i) => all[i].kind === kind);
+          return `${kind} ${Math.min(...v).toFixed(2)} to ${Math.max(...v).toFixed(2)}`;
+        };
+        console.info(`FIELD ICONS ${pointer} ${where}: on a plain block, ${(Object.keys(KINDS) as Kind[]).map(span).join(", ")}`);
+      }
+    }
+  } finally {
+    html.style.fontSize = "";
+    fields.style.fontFamily = "";
+    all.forEach(({ slot }, i) => slot.classList.add(...had[i]));
   }
   await expect(faults).toEqual([]);
 }
@@ -347,6 +510,15 @@ export const ATextareaIs16pxOnTouch: Story = {
   },
 };
 
+export const AnInputCentersEveryIconOnTouch: Story = {
+  tags: ["touch"],
+  render: () => ICONS,
+  play: async () => {
+    const real = on("coarse");
+    if (real) await centersIcons(real, "coarse");
+  },
+};
+
 /* ── With a mouse ───────────────────────────────────────────────────────── */
 
 export const AnInputIs14pxWithAMouse: Story = {
@@ -382,5 +554,14 @@ export const ATextareaIs14pxWithAMouse: Story = {
   play: async () => {
     const real = on("fine");
     if (real) await check(real, "fine", ["textarea"]);
+  },
+};
+
+export const AnInputCentersEveryIconWithAMouse: Story = {
+  tags: ["real-input"],
+  render: () => ICONS,
+  play: async () => {
+    const real = on("fine");
+    if (real) await centersIcons(real, "fine");
   },
 };

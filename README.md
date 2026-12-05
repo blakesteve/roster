@@ -1199,9 +1199,16 @@ with either pointer, since your app's utilities sit in a layer above Roster's
 ([Cascade layers](#cascade-layers)). Under 16px, iOS zooms on that field again.
 An `rst:` size there is different: `cn` swaps it for the mouse size only, and
 the field is still 16px on touch.
+
 A field's label, helper and error text, `Combobox`'s options, `Select`'s and
 `MultiSelect`'s buttons, and a file input's button stay as they are: none takes
 typing focus, and a file input opens a picker rather than a keyboard.
+
+#### `Input`'s icons
+
+`startIcon` and `endIcon` are centered on the field whatever you pass: an svg,
+an icon font's inline element, or a glyph. A glyph is centered by its box;
+where its ink sits in that box is its font's.
 
 ### Toasts
 
