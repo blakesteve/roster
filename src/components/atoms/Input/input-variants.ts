@@ -121,9 +121,17 @@ export const inputVariants = /* @__PURE__ */ cva(
    toggle, a clear button) whose icon is all there is of it, so it needs 3:1
    (WCAG 1.4.11). An icon fainter than the placeholder beside it also reads as
    disabled. The inks are shared with the chevrons in Combobox, Select and
-   MultiSelect (src/internal/slot-ink.ts). */
+   MultiSelect (src/internal/slot-ink.ts).
+
+   The slot is a flex row that centers its icon, as PasswordInput's toggle
+   and Combobox's chevron are, so the icon's center is the field's whatever
+   it is. As a plain block it centered only a block icon (a bare svg, which
+   the preflight makes a block); an inline one, such as Font Awesome's, sat
+   on the page font's baseline, 1 to 2px high under some fonts (up to 4 at
+   200% text). A glyph is centered by its box; where its ink sits in the box
+   is its font's. */
 export const iconVariants = /* @__PURE__ */ cva(
-  "rst:absolute rst:top-1/2 rst:-translate-y-1/2 rst:transition-colors",
+  "rst:absolute rst:top-1/2 rst:-translate-y-1/2 rst:flex rst:items-center rst:transition-colors",
   {
     variants: {
       variant: SLOT_INK,
