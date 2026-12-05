@@ -42,9 +42,10 @@ import { realInputOrSkip, type RealInput } from "./test/real-input";
  * under the page's font and two that put an inline icon off on a plain block,
  * at 100% and 200% text. Each is read twice on the same element: as the slot
  * is, a flex row, and with that row's two classes taken off, the plain block
- * it was. The block svg paints the same pixels both ways; the inline-block
- * stand-in is off center on the plain block, so each font tests something; a
- * glyph is held by its box, never its ink.
+ * it was. The block svg's box is the same both ways and its ink holds still,
+ * its center within a tenth of a pixel and its weight within 1%; the
+ * inline-block stand-in is off center on the plain block, so each font tests
+ * something; a glyph is held by its box, never its ink.
  *
  * Checks, not documentation: hidden from the sidebar and the docs page.
  */
@@ -389,34 +390,56 @@ const settle = async () => {
   await frames(1);
 };
 
-/* Pixels that differ between two shots of `shot`, inside each of `marks`
-   and a pixel around it. Only there: in Chromium at 200% text, a field's
-   right edge and rounded corners changed between two shots with nothing
-   changed between them. */
-const differ = (a: ImageData, b: ImageData, shot: Element, marks: Element[]) => {
-  if (a.width !== b.width || a.height !== b.height) return Infinity;
-  const at = shot.getBoundingClientRect();
-  const scale = a.width / at.width;
-  let n = 0;
-  for (const mark of marks) {
-    const r = mark.getBoundingClientRect();
-    const [x0, y0] = [r.left - at.left - 1, r.top - at.top - 1].map((v) => Math.max(0, Math.floor(v * scale)));
-    const x1 = Math.min(a.width, Math.ceil((r.right - at.left + 1) * scale));
-    const y1 = Math.min(a.height, Math.ceil((r.bottom - at.top + 1) * scale));
-    for (let y = y0; y < y1; y++)
-      for (let x = x0; x < x1; x++) {
-        const i = (y * a.width + x) * 4;
-        if (a.data[i] !== b.data[i] || a.data[i + 1] !== b.data[i + 1] || a.data[i + 2] !== b.data[i + 2] || a.data[i + 3] !== b.data[i + 3]) n++;
+/* A block svg's ink in a shot of `frame`, inside the svg's box and a pixel
+   around it: how much there is in each channel against the field's fill, and
+   where its center is, in CSS pixels. */
+type Ink = { weight: number[]; x: number; y: number };
+const svgInk = (shot: ImageData, frame: Element, mark: Element): Ink => {
+  const at = frame.getBoundingClientRect();
+  const scale = shot.width / at.width;
+  const r = mark.getBoundingClientRect();
+  const [x0, y0] = [r.left - at.left - 1, r.top - at.top - 1].map((v) => Math.max(0, Math.floor(v * scale)));
+  const x1 = Math.min(shot.width, Math.ceil((r.right - at.left + 1) * scale));
+  const y1 = Math.min(shot.height, Math.ceil((r.bottom - at.top + 1) * scale));
+  const fill = (y0 * shot.width + x0) * 4;
+  const weight = [0, 0, 0];
+  let total = 0;
+  let sx = 0;
+  let sy = 0;
+  for (let y = y0; y < y1; y++)
+    for (let x = x0; x < x1; x++) {
+      const i = (y * shot.width + x) * 4;
+      for (let k = 0; k < 3; k++) {
+        const d = Math.abs(shot.data[i + k] - shot.data[fill + k]);
+        weight[k] += d;
+        total += d;
+        sx += d * x;
+        sy += d * y;
       }
-  }
-  return n;
+    }
+  return { weight, x: sx / total / scale, y: sy / total / scale };
 };
+
+/* How far a block svg's ink moved between two shots, in CSS pixels, and how
+   much its weight changed in the channel that changed most, as a fraction.
+   The ink, not each pixel: at 200% text Chromium can draw the same svg with
+   a few of its pixels a shade off. Painted again after the slot changed, in
+   Linux, 23 pixels differed with no box moved. Drawn 200px along, on a Mac, about 20
+   did, by at most 17 levels of 255, which moved its center at most 0.02px
+   and its weight 0.16%. A recolor changes the weight, and a quarter pixel's
+   move moves the center. */
+const STILL = { moved: 0.1, reweighed: 0.01 };
+const inkChange = (a: Ink, b: Ink) => ({
+  moved: Math.hypot(a.x - b.x, a.y - b.y),
+  reweighed: Math.max(...a.weight.map((w, k) => Math.abs(w - b.weight[k]) / Math.max(w, b.weight[k], 1))),
+});
 
 /* Every icon's box within half a pixel of its field's center, under each
    font and text size, with the slot's box too. Then the same element as a
-   plain block: the block svg mustn't move a pixel, and the inline-block
-   stand-in must be off, or the font tests nothing. What the plain block did
-   to each kind is logged. */
+   plain block: the block svg's box mustn't move, nor its ink by a tenth of a
+   pixel or its weight by 1%, and the inline-block stand-in must be off, or
+   the font tests nothing. What the plain block did to each kind is logged,
+   with the most the block svgs' ink changed. */
 async function centersIcons(real: RealInput, pointer: Pointer) {
   const faults: string[] = [];
   const html = document.documentElement;
@@ -451,8 +474,14 @@ async function centersIcons(real: RealInput, pointer: Pointer) {
         const plainPainted = await pixels(real, svgs);
         all.forEach(({ slot }, i) => slot.classList.add(...had[i]));
 
-        const n = differ(painted, plainPainted, svgs, all.filter((r) => r.kind === "svg").map((r) => r.mark));
-        if (n) faults.push(`the block svgs, ${where}: ${n} pixels paint differently than on a plain block`);
+        const most = { moved: 0, reweighed: 0 };
+        for (const { id, mark } of all.filter((r) => r.kind === "svg")) {
+          const { moved, reweighed } = inkChange(svgInk(painted, svgs, mark), svgInk(plainPainted, svgs, mark));
+          if (!(moved <= STILL.moved) || !(reweighed <= STILL.reweighed))
+            faults.push(`${id}, ${where}: on a plain block the block svg's ink moved ${moved.toFixed(3)}px and its weight changed ${(reweighed * 100).toFixed(2)}%`);
+          most.moved = Math.max(most.moved, moved);
+          most.reweighed = Math.max(most.reweighed, reweighed);
+        }
         all.forEach(({ id, kind }, i) => {
           if (kind === "svg" && was[i] !== now[i]) faults.push(`${id}, ${where}: the block svg's box is ${now[i].toFixed(2)}px off center, and ${was[i].toFixed(2)} on a plain block`);
           if (kind === "inline-block" && Math.abs(was[i]) < 1) faults.push(`${id}, ${where}: a plain block put the stand-in only ${was[i].toFixed(2)}px off, so this font tests nothing`);
@@ -461,7 +490,9 @@ async function centersIcons(real: RealInput, pointer: Pointer) {
           const v = was.filter((_, i) => all[i].kind === kind);
           return `${kind} ${Math.min(...v).toFixed(2)} to ${Math.max(...v).toFixed(2)}`;
         };
-        console.info(`FIELD ICONS ${pointer} ${where}: on a plain block, ${(Object.keys(KINDS) as Kind[]).map(span).join(", ")}`);
+        console.info(
+          `FIELD ICONS ${pointer} ${where}: on a plain block, ${(Object.keys(KINDS) as Kind[]).map(span).join(", ")}; the block svgs' ink moved up to ${most.moved.toFixed(3)}px and reweighed up to ${(most.reweighed * 100).toFixed(2)}%`,
+        );
       }
     }
   } finally {
