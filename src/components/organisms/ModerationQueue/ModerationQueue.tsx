@@ -806,8 +806,13 @@ function ModerationQueue<T>({
                         <ItemHeading id={hid} className="rst:text-base rst:font-semibold">
                           {itemLabel(item)}
                         </ItemHeading>
+                        {/* `min-w-0`: a Badge keeps its words on one line,
+                            so without it the widest one set the row's least
+                            width and the row ran past a narrow card. With it
+                            the row takes the card's width, and a Badge too
+                            long for that ends in an ellipsis. */}
                         {meta && (
-                          <div className="rst:flex rst:flex-wrap rst:items-center rst:gap-2 rst:text-sm rst:text-gray-600 rst:dark:text-gray-300">
+                          <div className="rst:flex rst:min-w-0 rst:flex-wrap rst:items-center rst:gap-2 rst:text-sm rst:text-gray-600 rst:dark:text-gray-300">
                             {meta}
                           </div>
                         )}

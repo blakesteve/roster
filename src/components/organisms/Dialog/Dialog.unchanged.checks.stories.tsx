@@ -109,6 +109,9 @@ const html = () =>
     /* The close button's glyph takes no press, since after 5.24.0; pinned by
        `press.checks.stories.tsx`. */
     .replace("rst:pointer-events-none rst:h-5 rst:w-5", "rst:h-5 rst:w-5")
+    /* The title's column breaks a word too long for it, after 5.28.0;
+       pinned by `Dialog.reflow.checks.stories.tsx`. */
+    .replace('<div class="rst:min-w-0 rst:wrap-anywhere">', "<div>")
     .replace(/-?\d+(\.\d+)?px/g, "#px")
     .replace(/_r_[0-9a-z]+_|[«:]r[0-9a-z]+[»:]/g, "ID");
 
