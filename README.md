@@ -2201,7 +2201,8 @@ padding of your own makes the height with no `h-*`: a 40px Button is 46px with `
 and 30px with `py-1`, where the fixed height held it at 40. Content shorter than a line
 still takes a line. A link wearing `buttonVariants` keeps the fixed height, so give one
 in a flex column `h-fit`
-(`src/components/atoms/Button/Button.layouts.checks.stories.tsx`).
+(`src/components/atoms/Button/Button.layouts.checks.stories.tsx`), or draw it with
+`Button` and `href` ([Buttons that link](#buttons-that-link)), which takes Button's.
 
 **`singleLine`** keeps the label on one line at the size's height and cuts it with an
 ellipsis when there's no room. Use it only where the label fits at 200% text or is
@@ -2245,6 +2246,80 @@ keyboard or screen reader user keeps their place while a choice sends. Presses
 are ignored as they are while loading; Tab and other keys pass. `disabled` wins
 over it, and so does `isLoading`, which is never dimmed: while one button's
 request is on its way, make the others `unavailable`.
+
+### Buttons that link
+
+**Pass `href` when the control goes somewhere:** to another page, a section of
+this one, a file or another site. `Button` then draws an `<a>`, which a reader can
+open in a new tab, copy, or hear announced as a link. An action on this page
+stays a button. Without `href`, nothing about `Button` changes.
+
+```tsx
+<Button href="/games" startIcon={<Gamepad />}>All games</Button>
+```
+
+**The same look as a button,** in every variant, size, color scheme and layout:
+icons, wrapping, tiles, ring, hover and pointer. In Chromium and WebKit its box,
+padding, font and ring match a `<button>`'s to the pixel
+(`src/components/atoms/Button/Button.href.checks.stories.tsx`). A link takes one
+class a button doesn't, `outline-offset: 0` when focused, because Chromium draws
+a focused link's outline 1px further out; it shows only in the looks that keep the
+browser's outline. These are the same classes as `buttonVariants` on your own
+`<a>`, plus what the component adds: the row that holds the icons and wrapped
+lines, and its height, which a link wearing `buttonVariants` doesn't get.
+`buttonVariants` stays exported for a link drawn some other way.
+
+**`as` takes your router's link,** which gets the `href`, the classes, the ref and
+its own props, typed from that component:
+
+```tsx
+import NextLink from "next/link";
+
+<Button href="/vote" as={NextLink} prefetch={false}>Start voting</Button>;
+```
+
+In an app with React Server Components, pass `as` from a client component.
+Imported into a server file, `next/link`'s `Link` is a server function that wraps
+the client one, and a function can't cross into a client component: the render
+fails with _Functions cannot be passed directly to Client Components_. A small
+`"use client"` file binds it once, and the pages that use it stay
+server-rendered:
+
+```tsx
+"use client";
+import NextLink from "next/link";
+import { Button, type ButtonLinkProps } from "@blakesteve/roster";
+
+export function LinkButton(props: ButtonLinkProps<typeof NextLink>) {
+  return <Button as={NextLink} {...props} />;
+}
+```
+
+A link to another site or to a part of the page needs no `as`.
+
+**`Button` is a client component, and `buttonVariants` isn't.** On a page with no
+other Button, a link drawn with `Button` brings its script to the client, about
+20 kB gzipped with what it imports, where `buttonVariants` on a link in a server
+component brings none. On a page that already draws a Button, it costs nothing
+more.
+
+**A new tab** (`target="_blank"`) gets `rel="noopener noreferrer"`. A `rel` of your
+own replaces it, so include those two if you still want them:
+`rel="noopener noreferrer sponsored"`.
+
+**Keys are a link's:** Enter follows it and Space doesn't, as for every link on
+the page.
+
+**A link has no `type`, `disabled`, `isLoading`, `loadingLabel` or `pressed`:**
+passing one with `href` is a type error. An `<a>` can't be disabled, and a link
+doesn't load: going there is the browser's or the router's to show. A control
+that does work first and then moves on is a button with `isLoading` that
+navigates when the work is done.
+
+**`unavailable`** on a link draws a plain `<a>` with no `href`, so it goes
+nowhere, with `role="link"` and `aria-disabled="true"`. It stays in the Tab
+order (`tabIndex` 0, unless you pass your own), dimmed, and ignores clicks and
+Enter. It isn't drawn through `as`, since a router's link can need an `href`.
 
 ### Tiles, tints and plain actions
 

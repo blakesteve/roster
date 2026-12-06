@@ -60,7 +60,52 @@ export interface ButtonProps
    * attribute and no new look.
    */
   pressed?: boolean;
+  /** A Button with `href` is a link: see `ButtonLinkProps`. */
+  href?: never;
 }
+
+/* What a link keeps of Button's own props: its look, and not what only a
+   button does (submit, load, be disabled, toggle). */
+type ButtonLinkLook = Omit<
+  ButtonProps,
+  keyof React.ButtonHTMLAttributes<HTMLButtonElement> | "href" | "isLoading" | "loadingLabel" | "pressed"
+>;
+
+/* What a link can't take. */
+type NotOnALink = "type" | "disabled" | "isLoading" | "loadingLabel" | "pressed";
+
+/**
+ * A Button that's a link: `href` makes it render an `<a>`, or the component
+ * passed as `as`, in the same variant, size, color scheme and icons as a
+ * `<button>`, and the same box. `as` takes the element's or component's own
+ * props, as `Link` does, so a framework's link gets client navigation.
+ *
+ * A link goes somewhere rather than acting, so it has no `type`, `disabled`,
+ * `isLoading`, `loadingLabel` or `pressed`. `unavailable` renders it with no
+ * `href`: a plain `<a>` with `role="link"`, focusable and dimmed, that goes
+ * nowhere.
+ */
+export type ButtonLinkProps<C extends React.ElementType = "a"> = ButtonLinkLook & {
+  /** Where the link goes. */
+  href: string;
+  /**
+   * What draws the link: an `<a>` by default, or a component, such as a
+   * framework's link for client navigation. It's given `href`, the classes
+   * and every other prop.
+   */
+  as?: C;
+  /** A link has no type: it goes, and doesn't submit. */
+  type?: never;
+  /** `<a>` has no `disabled`: use `unavailable`. */
+  disabled?: never;
+  /** A link doesn't load: it's gone as soon as it's pressed. */
+  isLoading?: never;
+  /** A link doesn't load. */
+  loadingLabel?: never;
+  /** A link isn't a toggle. */
+  pressed?: never;
+  ref?: React.Ref<React.ComponentRef<C>>;
+} & Omit<React.ComponentPropsWithoutRef<C>, keyof ButtonLinkLook | "href" | "as" | NotOnALink>;
 
 /* An icon slot one line tall, pinned to the label's first line (`start`) or
    last (`end`), so a wrapped label keeps the icon beside the words it goes
@@ -104,6 +149,12 @@ const borderless = (variant: ButtonProps["variant"]) => variant === "soft" || va
 const ROW_LINE =
   "rst:min-h-[var(--rst-line,0px)] rst:supports-[height:round(up,1px,1px)]:min-h-[round(up,var(--rst-line,0px),0.0625px)]";
 
+/* A focused link's outline where a button's is. Chromium's own stylesheet
+   sets `outline-offset: 1px` on a focused link and leaves a button's at 0,
+   which shows on the looks that keep the browser's outline. Not in forced
+   colors, where `outline-hidden` sets both to 2px. */
+const LINK_OUTLINE = "rst:not-forced-colors:focus-visible:outline-offset-0";
+
 /* The handlers a press runs through, capture phase included. Not enter,
    leave or move, which a tooltip needs whether the button is busy or not. */
 const PRESS = /^on(?:Click|DoubleClick|AuxClick|(?:Pointer|Mouse)(?:Down|Up)|Key(?:Down|Up|Press)|Touch(?:Start|End))(?:Capture)?$/;
@@ -125,14 +176,14 @@ function withoutPresses(props: React.ButtonHTMLAttributes<HTMLButtonElement>) {
   return { ...rest, onClick: (e: React.MouseEvent) => e.preventDefault() };
 }
 
-const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
+const ButtonBase = React.forwardRef<HTMLButtonElement, ButtonProps>(
   (
     {
       className,
       colorScheme,
       variant,
       size,
-      isLoading = false,
+      isLoading: isLoadingProp = false,
       loadingLabel,
       startIcon,
       endIcon,
@@ -140,13 +191,20 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
       singleLine = false,
       layout = "inline",
       unavailable = false,
-      pressed,
-      disabled,
+      pressed: pressedProp,
+      disabled: disabledProp,
       children,
       ...props
     },
     ref,
   ) => {
+    /* A link: `ButtonLinkProps`. Its types keep `disabled`, `isLoading` and
+       `pressed` off it, and if they come anyway, it doesn't read them. */
+    const link = (props as { href?: string }).href !== undefined;
+    const isLoading = !link && isLoadingProp;
+    const disabled = link ? undefined : disabledProp;
+    const pressed = link ? undefined : pressedProp;
+
     /* `disabled` wins, then `isLoading`, then `unavailable`: a disabled button
        that's also loading is disabled, and a busy one is never dimmed. */
     const busy = isLoading && !disabled;
@@ -165,9 +223,36 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
     const replaced = isLoading && !overIcon && byGap;
     const label = singleLine ? truncated(children) : children;
 
+    /* What draws it, and the attributes that are its own rather than the
+       look's: a button's, as ever, or a link's. A link is an `<a>` or `as`,
+       with `href`, and `rel="noopener noreferrer"` in a new tab unless the
+       caller gives a `rel`. Unavailable, it goes nowhere: a plain `<a>`
+       without `href`, still a link to assistive tech, focusable, and
+       swallowing presses as a button does. Not `as`, which can need an
+       `href` (a framework's link can throw without one). Enter follows a
+       link and Space doesn't, as the browser does it. */
+    let Element: React.ElementType = HeadlessButton;
+    let own: Record<string, unknown>;
+    if (link) {
+      const { href, as = "a", target, rel, ...rest } = props as unknown as LinkRest;
+      Element = off ? "a" : as;
+      own = off
+        ? { role: "link", tabIndex: 0, ...withoutPresses(rest), "aria-disabled": true }
+        : { href, target, rel: rel ?? (target === "_blank" ? "noopener noreferrer" : undefined), ...rest };
+    } else {
+      own = {
+        disabled,
+        ...pressProps,
+        "aria-disabled": busy || off ? true : props["aria-disabled"],
+        "aria-busy": busy ? true : props["aria-busy"],
+        "aria-pressed": pressed ?? props["aria-pressed"],
+      };
+    }
+
     return (
-      <HeadlessButton
+      <Element
         className={cn(
+          link && LINK_OUTLINE,
           buttonVariants({ colorScheme, variant, size, singleLine, layout, pressed }),
           tile && startIcon && "rst:py-3",
           // The height its padding and one line make, which is the size's, in
@@ -186,11 +271,7 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
           className,
         )}
         ref={ref}
-        disabled={disabled}
-        {...pressProps}
-        aria-disabled={busy || off ? true : props["aria-disabled"]}
-        aria-busy={busy ? true : props["aria-busy"]}
-        aria-pressed={pressed ?? props["aria-pressed"]}
+        {...own}
       >
         {/* The label and its icons in one row, which takes the button's
             own `gap` and `justify-content`, so an app's `gap-1.5` or
@@ -257,10 +338,24 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
             </span>
           )}
         </span>
-      </HeadlessButton>
+      </Element>
     );
   },
 );
-Button.displayName = "Button";
+ButtonBase.displayName = "Button";
+
+/* A link's attributes as `Button` reads them. */
+type LinkRest = { href: string; as?: React.ElementType; target?: string; rel?: string } & React.HTMLAttributes<HTMLElement>;
+
+/**
+ * A `<button>`, or with `href` a link (`ButtonLinkProps`). Two signatures,
+ * the link's first, so a call without `href` is checked as a button's, and
+ * `React.ComponentProps<typeof Button>` is still a button's props.
+ */
+type ButtonComponent = {
+  <C extends React.ElementType = "a">(props: ButtonLinkProps<C>): React.ReactNode;
+} & React.ForwardRefExoticComponent<ButtonProps & React.RefAttributes<HTMLButtonElement>>;
+
+const Button = ButtonBase as ButtonComponent;
 
 export { Button };
