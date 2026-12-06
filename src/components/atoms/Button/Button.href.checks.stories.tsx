@@ -14,11 +14,12 @@ import { realInputOrSkip, type RealInput } from "../../../test/real-input";
  *   fixed height to one line), cut on one line, on a dark surface,
  *   unavailable, and with an app's own class: 448 pairs, light and dark, at
  *   rest and with Roster's ring. Each is drawn as a `<button>` and as a
- *   link, in a panel of each that share one place on the page. Every
- *   element's box to 0.01px, every computed property of every element but
- *   the root's `appearance` (Tailwind's preflight gives a `<button>`
- *   `appearance: button`, which draws nothing under a look's own background
- *   and border), and the panels' pixels, exactly. One place, because
+ *   link, in a panel of each that share one place on the page. At rest,
+ *   every element's box to 0.01px and every computed property of every
+ *   element but the root's `appearance` (Tailwind's preflight gives a
+ *   `<button>` `appearance: button`, which draws nothing under a look's own
+ *   background and border); ringed, the roots' (see `parity`). The panels'
+ *   pixels, exactly, in both. One place, because
  *   Chromium draws a rounded edge a few levels apart at another x, a
  *   `<button>` against a `<button>` too.
  * - **Hovered by the real mouse and focused by the real keyboard,** one pair
@@ -146,9 +147,10 @@ const walk = (el: Element): Element[] => [el, ...[...el.children].flatMap(walk)]
 const OWN = new Set(["appearance"]);
 
 /** Every way a link differs from its button: the tree, each element's box
-    against the root's corner, and every computed property. */
-function differences(button: Element, link: Element): string[] {
-  const bs = walk(button), ls = walk(link);
+    against the root's corner, and every computed property. Or the roots'
+    alone, with `roots`. */
+function differences(button: Element, link: Element, roots = false): string[] {
+  const bs = roots ? [button] : walk(button), ls = roots ? [link] : walk(link);
   if (bs.length !== ls.length) return [`${bs.length} elements against ${ls.length}`];
   const out: string[] = [];
   const b0 = button.getBoundingClientRect(), l0 = link.getBoundingClientRect();
@@ -233,12 +235,19 @@ async function parity(sheets: Case[][], dark: boolean, ringed: boolean) {
      focus mark, on every root at once. */
   if (ringed) for (const { button, link } of all) for (const el of [button, link]) el.setAttribute("data-key-focus", "");
   await frame();
+  /* Ringed, the roots' styles are read and not what's inside them: the mark
+     is on the roots, and nothing inside a Button is styled by its root's
+     focus (no `group-` or `peer-` variant, held here), so what's inside can
+     only inherit, which its root's own properties show. At rest reads every
+     element, and the shots below are of every element either way. A third
+     of the time in WebKit. */
+  if (ringed) expect(document.querySelector("[data-case] > * [class*='group-'], [data-case] > * [class*='peer-']")).toBeNull();
 
   const faults: string[] = [];
   let elements = 0;
   for (const { key, button, link } of all) {
-    elements += walk(button).length;
-    const d = differences(button, link);
+    elements += ringed ? 1 : walk(button).length;
+    const d = differences(button, link, ringed);
     if (d.length) faults.push(`${key}: ${d.slice(0, 4).join("; ")}${d.length > 4 ? ` and ${d.length - 4} more` : ""}`);
   }
 
@@ -257,7 +266,7 @@ async function parity(sheets: Case[][], dark: boolean, ringed: boolean) {
 
   const row = { faults: faults.slice(0, 12), count: faults.length, shots };
   console.log(
-    `BUTTON HREF parity ${sheets[0][0].props.variant} to ${sheets.at(-1)!.at(-1)!.props.variant} ${dark ? "dark" : "light"} ${ringed ? "ringed" : "at rest"} ${engine()}: ${all.length} pairs, ${elements} elements a side, ${sheets.length} sheets shot`,
+    `BUTTON HREF parity ${sheets[0][0].props.variant} to ${sheets.at(-1)!.at(-1)!.props.variant} ${dark ? "dark" : "light"} ${ringed ? "ringed" : "at rest"} ${engine()}: ${all.length} pairs, ${elements} ${ringed ? "roots" : "elements"} a side, ${sheets.length} sheets shot`,
     JSON.stringify(row),
   );
   expect(row).toEqual({ faults: [], count: 0, shots: [] });

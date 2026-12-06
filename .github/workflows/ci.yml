@@ -56,16 +56,15 @@ jobs:
     env:
       TZ: UTC
     # Ceilings, so a stall fails with GitHub's "has timed out" message inside a
-    # stated bound rather than at six hours. Healthy, ten green runs from 6 to
-    # 10 Nov: the image 24 to 31s, dependencies 11 to 21s, the four test steps
-    # 46 to 68s, 29 to 48s, 204 to 262s and 19 to 30s, and the job 351 to 452s.
-    # The real-input step took 308s with the Sheet and Dialog reopen checks.
-    # The Navbar scroll checks took the touch step from 13 to 28s locally, so
-    # its ceiling allows for about 66s here until fresh runs say otherwise.
-    # Each step gets about three to five times its worst healthy time; the
-    # job, about two and a half times its whole healthy run with the image
-    # pull. Re-baseline from fresh runs when a step outgrows its ceiling.
-    timeout-minutes: 20
+    # stated bound rather than at six hours. Healthy, ten green runs from 3 to
+    # 5 Dec: the image 18 to 31s, dependencies 5 to 20s, the five test steps
+    # 51 to 76s, 52 to 66s, 710 to 812s, 18 to 55s and 25 to 42s, and the job
+    # 913 to 1,069s. The Button link checks then took 71 and 84s, Chromium and
+    # WebKit side by side, and took the real-input step past 15 minutes. Each
+    # step gets about three to five times its worst healthy time; the job,
+    # about two and a half times its whole healthy run with the image pull.
+    # Re-baseline from fresh runs when a step outgrows its ceiling.
+    timeout-minutes: 50
 
     steps:
       - uses: actions/checkout@v4
@@ -92,7 +91,7 @@ jobs:
       # because they need the page's one mouse and one viewport to themselves.
       # They run in Chromium and in WebKit, where pointer and scroll differ.
       - name: Run Storybook tests with real input
-        timeout-minutes: 15
+        timeout-minutes: 45
         run: npx vitest run --project storybook-real-input
 
       # In a browser whose main pointer is a finger.
