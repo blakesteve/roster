@@ -1809,6 +1809,12 @@ gets the same. Headless UI tracks the cause in
 stuck dialog: Roster's removal comes out once a Headless UI release carries
 that fix.
 
+**A word too long for the title's column breaks inside it**, in the title or
+the description: a long name or a link, and at 320px and 200% text most words,
+since an `md` dialog's title has 86px there beside the close button. Through
+5.28.0 the longest word set the column's width and pushed the close button out
+of the panel, which cut it off. Titles that fit wrap where they did.
+
 **The dialog has a box.** The element carrying `role="dialog"` is the
 viewport's box, in either layout, so a test that finds the dialog by its role
 and checks it's visible (Playwright's `toBeVisible`, say) finds it open. In
@@ -2002,13 +2008,20 @@ What it promises:
 - **Headings follow the page.** `headingLevel` sets the queue's (2 by default),
   and items sit one below unless `itemHeadingLevel` says otherwise.
 - **Phones.** Every button is 44px tall at every width, and nothing scrolls
-  sideways at 320px. Nothing animates as an item leaves.
+  sideways at 320px. Nothing animates as an item leaves. In the meta row, a
+  Badge too long for the card ends in an ellipsis inside it; through 5.28.0 it
+  set the row's width and ran past the card at 200% text.
 
 Counts for a tab need no API: the app holds the items, so it's
 `items.length`, passed as a `Tabs` tab's `count`. `MediaPreview` is the
 thumbnail to use in an item: when the image can't render (an expired link, a
 format the browser can't draw), it falls back to a link to the original in the
-same footprint.
+same footprint. It's cropped to a 9rem by 7rem frame; `fit="natural"` gives a
+photo its own width at that height instead, for a reviewer who needs to see
+all of it, no narrower than the frame and no wider than its container. It
+replaces a `w-auto min-w-36` of your own, which keeps a photo 9rem wide in a
+column narrower than that: drop it. Either way a preview stays inside a
+container narrower than its frame, as at 320px and 200% text.
 
 ### FileUpload
 

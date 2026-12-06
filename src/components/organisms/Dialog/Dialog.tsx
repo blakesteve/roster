@@ -403,7 +403,15 @@ const Dialog = ({
                   )}
                 >
                   <div className="rst:flex rst:items-start rst:justify-between">
-                    <div>
+                    {/* A word too long for this column, a name or a link,
+                        breaks inside the title or the description, rather
+                        than setting the column's least width and pushing the
+                        close button out of the panel, which cuts it off.
+                        Words that fit break where they did. `wrap-anywhere`
+                        alone lowers that least width to a letter's;
+                        `min-w-0` holds the column to the row for anything
+                        else it comes to hold. */}
+                    <div className="rst:min-w-0 rst:wrap-anywhere">
                       <DialogTitle as="h2" className={titleHidden ? "rst:sr-only" : cn(titleVariants())}>
                         {title}
                       </DialogTitle>
