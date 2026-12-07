@@ -156,5 +156,8 @@ export const MAIN = {
   dialog: ".rst\\:justify-between > .rst\\:wrap-anywhere{min-width:auto;overflow-wrap:normal}",
   /* The meta row with no `min-w-0`. */
   moderationQueue: "[data-queue-item] .rst\\:items-baseline > .rst\\:min-w-0{min-width:auto}",
+  /* The item's column no query container, so the narrow step and bar never
+     apply: the frame, `lg`'s padding, and buttons at their own widths. */
+  moderationQueueNarrow: "[data-queue-item] .rst\\:\\@container{container-type:normal}",
 };
 export const ALL_MAIN = Object.values(MAIN).join("");

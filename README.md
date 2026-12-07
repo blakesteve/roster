@@ -2011,6 +2011,18 @@ What it promises:
   sideways at 320px. Nothing animates as an item leaves. In the meta row, a
   Badge too long for the card ends in an ellipsis inside it; through 5.28.0 it
   set the row's width and ran past the card at 200% text.
+- **A narrow card stacks the buttons.** Below 9.25rem inside the card (a
+  phone at 150% or 200% text), the action bar's and an open step's buttons
+  stack in their order, each the full width inside the card, with 0.75rem a
+  side instead of `lg`'s 2rem, and still 44px tall. An open step's frame
+  becomes a rule above it. Above 9.25rem nothing changes. Through 5.28.0,
+  Decline and Cancel ran past the card at 320px and 200%. The width is set by
+  Cancel and by a decision whose longest word is no longer than "Decline": **a
+  label with a longer word can still run past** the step's frame, or the
+  card, a little above 9.25rem.
+- **The queue takes the width it's given,** and never sizes itself to its
+  items. In a slot that sizes to its content (`w-fit`, an `auto` grid column,
+  a flex item that doesn't grow), give it a width.
 
 Counts for a tab need no API: the app holds the items, so it's
 `items.length`, passed as a `Tabs` tab's `count`. `MediaPreview` is the
