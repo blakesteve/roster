@@ -41,6 +41,9 @@ import { realInputOrSkip, type RealInput } from "../../../test/real-input";
  * - **No transition:** the bottom is there on the frame after the keyboard's
  *   `resize`, and nothing on the panel or its box is animating then, with
  *   motion and under reduced motion.
+ * - **Nor for the description:** a long one leaves the header for the
+ *   content on that same frame, and goes back once the keyboard is down,
+ *   with nothing in the panel animating either way.
  *
  * Checks, not documentation: hidden from the sidebar and the docs page.
  */
@@ -82,6 +85,32 @@ function Form() {
           <div className="rst:flex rst:justify-end">
             <Button>Save</Button>
           </div>
+        </div>
+      </Sheet>
+    </div>
+  );
+}
+
+/* A header that leaves the content less than half the panel with the
+   keyboard up at 320x568: the description moves into the content. */
+function Described() {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    control.open = setOpen;
+  }, []);
+  return (
+    <div style={{ padding: 16 }}>
+      <p>The page behind the sheet.</p>
+      <Sheet
+        isOpen={open}
+        onClose={() => setOpen(false)}
+        title="Add a note"
+        description="Say what this is for in a few words. They show beside it in the list, where everyone on the team can read them. You can change them until the list closes on Sunday at midnight, your time."
+      >
+        <div className="rst:flex rst:flex-col rst:gap-3">
+          <div style={{ height: 240 }}>Two things to choose from.</div>
+          <Textarea label="A few words" rows={3} />
+          <Button>Save</Button>
         </div>
       </Sheet>
     </div>
@@ -314,3 +343,40 @@ export const NothingMovesAtFullHeight = nothingMoves("full height");
 export const NothingMovesWithNoVisualViewport = nothingMoves("none");
 /** The browser's own, a desktop's: the layout viewport's size. */
 export const NothingMovesOnADesktop = nothingMoves("the browser's own");
+
+export const NothingAnimatesTheDescriptionsMove: Story = {
+  render: () => <Described />,
+  play: async () => {
+    const real = realInputOrSkip();
+    if (!real) return;
+    const wrong: string[] = [];
+    const running = () => panel().getAnimations({ subtree: true }).filter((a) => a.playState === "running").length;
+    const describedBy = () => document.getElementById(dialog()!.getAttribute("aria-describedby") ?? "")!;
+    const where = () => (content().contains(describedBy()) ? "content" : "header");
+    try {
+      await at(real, 320, 568, 100);
+      const vv = standIn();
+      await openSettled();
+      field("A few words").focus({ preventScroll: true });
+      /* The field's own focus styles, done before the keyboard comes. */
+      await waitFor(() => expect(running()).toBe(0));
+      Object.assign(vv, { height: 568 - KEYBOARD, offsetTop: 0 });
+      vv.dispatchEvent(new Event("resize"));
+      await frame();
+      if (where() !== "content") wrong.push(`up: the description in the ${where()}`);
+      if (r1(panel().getBoundingClientRect().bottom) !== 568 - KEYBOARD) wrong.push(`up: bottom ${r1(panel().getBoundingClientRect().bottom)}`);
+      if (running()) wrong.push(`up: ${running()} animating`);
+      Object.assign(vv, { height: 568 });
+      vv.dispatchEvent(new Event("resize"));
+      await frame();
+      if (where() !== "header") wrong.push(`down: the description in the ${where()}`);
+      if (r1(panel().getBoundingClientRect().bottom) !== 568) wrong.push(`down: bottom ${r1(panel().getBoundingClientRect().bottom)}`);
+      if (running()) wrong.push(`down: ${running()} animating`);
+      await closed();
+    } finally {
+      await restore(real);
+    }
+    console.info(`SHEET DESCRIPTION MOVE ${engine()} ${motion()} ${wrong.length} wrong`);
+    await expect(wrong).toEqual([]);
+  },
+};
