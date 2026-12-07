@@ -123,6 +123,9 @@ const BACKDROP_FADE =
    it longer is still waited for: the watchdog waits while a transition runs. */
 const LEAVE_MS = { slide: 200, fade: 150 };
 
+/* The same in the header and in the content, so it measures the same in both. */
+const DESCRIPTION = "rst:mt-1 rst:text-sm rst:text-inherit rst:opacity-75";
+
 const FIELD_SELECTOR = [
   "input:not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]):not([type=reset]):not([type=range]):not([type=color]):not([type=file]):not([type=image])",
   "textarea",
@@ -182,6 +185,51 @@ function revealField(content: HTMLElement | null, field: HTMLElement, root: HTML
   const r = field.getBoundingClientRect();
   if (r.top < top) content.scrollTop -= top - r.top;
   else if (r.bottom > bottom) content.scrollTop += Math.min(r.bottom - bottom, r.top - top);
+}
+
+/** A box's height, unrounded. */
+const tall = (el: Element) => el.getBoundingClientRect().height;
+
+/**
+ * The width the description keeps once it scrolls with the content, or
+ * `null` while it belongs in the header.
+ *
+ * It leaves the header when the panel is at its full height with something
+ * cut, and the header, description and all, would leave the content less
+ * than half the panel. Measured the same way wherever the description is:
+ * the header as it is with the description in it, and the content without
+ * it. In the content it keeps the header's width, so it wraps to the same
+ * height, and the header it left is worked out from that. So the answer is
+ * the same before and after the move, and never flips back.
+ *
+ * `moved` is the description's box in the content, while it is there.
+ */
+function yieldedWidth(
+  panel: HTMLElement,
+  zone: HTMLElement,
+  row: HTMLElement,
+  column: HTMLElement,
+  text: HTMLElement,
+  content: HTMLElement,
+  moved: HTMLElement | null,
+): number | null {
+  const style = getComputedStyle(panel);
+  const max = parseFloat(style.maxHeight);
+  if (!(max > 0)) return null;
+  const frame =
+    style.boxSizing === "border-box"
+      ? parseFloat(style.borderTopWidth) + parseFloat(style.borderBottomWidth) + parseFloat(style.paddingTop) + parseFloat(style.paddingBottom)
+      : 0;
+  /* The row is as tall as its tallest item: the title column, or the close
+     button and actions beside it. So beside a one-line title the
+     description adds less than its own height. */
+  const others = Math.max(0, ...[...row.children].filter((el) => el !== column).map(tall));
+  const withIt = tall(column) + (moved ? tall(text) + parseFloat(getComputedStyle(text).marginTop) : 0);
+  const header = tall(zone) - Math.max(tall(column), others) + Math.max(withIt, others);
+  const rest = content.scrollHeight - (moved ? tall(moved) : 0);
+  const room = max - frame;
+  const cut = header + rest > room + 1;
+  return cut && room - header < max / 2 ? column.getBoundingClientRect().width : null;
 }
 
 type DragState = {
@@ -329,30 +377,38 @@ const Sheet = ({
      visual viewport's (the space under it is the keyboard's), and the panel
      is capped at the visual viewport's height, so it fits above and scrolls
      inside. Where the browser shrinks the layout viewport itself, the two
-     bottoms are one and nothing moves. */
-  type Keyboard = { cap: number; inset: number };
+     bottoms are one and nothing moves.
+
+     Focus starts it and the keyboard ends it. A field left while the
+     keyboard is still up keeps the panel where it is until the visual
+     viewport grows back: a press on a button takes focus from the field
+     before the release, and a panel that dropped then would put something
+     else under the finger, and the click there. `up` is whether anything
+     covers the page, which is when the panel is marked `data-keyboard`. */
+  type Keyboard = { cap: number; inset: number; up: boolean };
   const [keyboard, setKeyboard] = React.useState<Keyboard | null>(null);
   React.useEffect(() => {
     if (!open) return;
     const viewport = window.visualViewport;
     if (!viewport) return;
     let frame = 0;
+    let held = false;
     const update = () => {
       const active = document.activeElement;
       const root = dialogRef.current;
-      const inField =
-        !!active &&
-        !!root &&
-        !!panelRef.current?.contains(active) &&
-        active.matches(FIELD_SELECTOR);
-      if (!inField) {
+      const inField = !!active && !!panelRef.current?.contains(active) && active.matches(FIELD_SELECTOR);
+      const place = root && viewports(root, viewport);
+      const up = !!place && place.layout.height - viewport.height >= 1;
+      if (!place || (!inField && !(held && up))) {
+        held = false;
         setKeyboard(null);
         return;
       }
-      const { layout, visible } = viewports(root, viewport);
-      const below = layout.bottom - visible.bottom;
-      const next = { cap: Math.round(viewport.height), inset: below >= 1 ? Math.round(below) : 0 };
-      setKeyboard((now) => (now && now.cap === next.cap && now.inset === next.inset ? now : next));
+      held = true;
+      const below = place.layout.bottom - place.visible.bottom;
+      const next = { cap: Math.round(viewport.height), inset: below >= 1 ? Math.round(below) : 0, up };
+      setKeyboard((now) => (now && now.cap === next.cap && now.inset === next.inset && now.up === next.up ? now : next));
+      if (!inField) return;
       /* Once the sheet has moved: the field in view, by the content's own
          scroll, never the page's. */
       cancelAnimationFrame(frame);
@@ -371,6 +427,56 @@ const Sheet = ({
       setKeyboard(null);
     };
   }, [open]);
+
+  /* ── The header's room ────────────────────────────────────────────────────
+     The keyboard, or large text, can leave a header with a long description
+     taller than the room under it. When the header would leave the content
+     less than half the panel, the description moves to the top of the
+     content and scrolls with it, at the width it had, and only the title row
+     stays. Decided after every render, before paint, so the keyboard's
+     render moves it in the same frame, and again whenever a box it is
+     measured from changes size. Nothing animates it.
+
+     Headless UI mounts the panel a render after this component's own, so
+     the panel's arrival is a render here too: until then there is nothing
+     to measure or observe. */
+  const [panelNode, setPanelNode] = React.useState<HTMLDivElement | null>(null);
+  const panelCallback = React.useCallback((node: HTMLDivElement | null) => {
+    panelRef.current = node;
+    setPanelNode(node);
+  }, []);
+  const zoneRef = React.useRef<HTMLDivElement>(null);
+  const rowRef = React.useRef<HTMLDivElement>(null);
+  const columnRef = React.useRef<HTMLDivElement>(null);
+  const descriptionRef = React.useRef<HTMLParagraphElement>(null);
+  const movedRef = React.useRef<HTMLDivElement>(null);
+  const [movedWidth, setMovedWidth] = React.useState<number | null>(null);
+  const placeDescription = React.useCallback(() => {
+    const panel = panelRef.current;
+    const zone = zoneRef.current;
+    const row = rowRef.current;
+    const column = columnRef.current;
+    const text = descriptionRef.current;
+    const content = contentRef.current;
+    const next =
+      panel && zone && row && column && text && content
+        ? yieldedWidth(panel, zone, row, column, text, content, movedRef.current)
+        : null;
+    setMovedWidth((now) => (now !== null && next !== null && Math.abs(now - next) < 0.5 ? now : next));
+  }, []);
+  React.useLayoutEffect(() => {
+    if (open) placeDescription();
+  });
+  const isMoved = movedWidth !== null;
+  const described = !!description;
+  React.useEffect(() => {
+    if (!open || !described || !panelNode || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => placeDescription());
+    for (const el of [panelNode, zoneRef.current, columnRef.current, movedRef.current]) {
+      if (el) observer.observe(el);
+    }
+    return () => observer.disconnect();
+  }, [open, described, isMoved, panelNode, placeDescription]);
 
   /* ── Drag to dismiss ──────────────────────────────────────────────────────
      Starts only on the handle and the header, never the content, so reading
@@ -566,9 +672,10 @@ const Sheet = ({
               ended. */}
           <TransitionChild unmount={false} afterLeave={leave.afterLeave}>
             <DialogPanel
-              ref={panelRef}
+              ref={panelCallback}
               style={panelStyle}
               data-testid="sheet-panel"
+              data-keyboard={keyboard?.up ? "" : undefined}
               className={cn(
                 /* 92dvh, or the visual viewport while the keyboard is up,
                    whichever is shorter. */
@@ -587,6 +694,7 @@ const Sheet = ({
               )}
             >
               <div
+                ref={zoneRef}
                 data-testid="sheet-drag-zone"
                 className={cn("rst:shrink-0", dragToDismiss && "rst:touch-none")}
                 onPointerDown={onPointerDown}
@@ -611,10 +719,10 @@ const Sheet = ({
                 >
                   <span className="rst:h-1 rst:w-10 rst:rounded-full rst:bg-current rst:opacity-30" />
                 </div>
-                <div className="rst:-mt-3 rst:flex rst:items-start rst:gap-2 rst:px-5 rst:pb-4">
+                <div ref={rowRef} className="rst:-mt-3 rst:flex rst:items-start rst:gap-2 rst:px-5 rst:pb-4">
                   {/* pt-2 plus text-lg's own 28px line puts the first line's
                       middle at 22px, level with the 44px close button's. */}
-                  <div className="rst:min-w-0 rst:flex-1 rst:pt-2">
+                  <div ref={columnRef} className="rst:min-w-0 rst:flex-1 rst:pt-2">
                     <DialogTitle
                       as="h2"
                       id={titleId}
@@ -627,11 +735,8 @@ const Sheet = ({
                     >
                       {title}
                     </DialogTitle>
-                    {description && (
-                      <Description
-                        as="p"
-                        className="rst:mt-1 rst:text-sm rst:text-inherit rst:opacity-75"
-                      >
+                    {description && !isMoved && (
+                      <Description as="p" ref={descriptionRef} className={DESCRIPTION}>
                         {description}
                       </Description>
                     )}
@@ -667,6 +772,16 @@ const Sheet = ({
                 aria-busy={busy || undefined}
                 className="rst:min-h-0 rst:flex-1 rst:overflow-y-auto rst:overscroll-contain rst:px-5 rst:pb-4 rst:focus:outline-hidden rst:ring-inset rst:focus-visible:ring-2 rst:focus-visible:ring-ring"
               >
+                {description && isMoved && (
+                  /* At the header's width, so it wraps as it did there, and
+                     a block of its own, so its margin is inside the box it's
+                     measured by. */
+                  <div ref={movedRef} className="rst:pb-4" style={{ width: movedWidth ?? undefined, display: "flow-root" }}>
+                    <Description as="p" ref={descriptionRef} className={DESCRIPTION}>
+                      {description}
+                    </Description>
+                  </div>
+                )}
                 {children}
               </div>
               <GiveFocusBack fallback={returnFocus} />

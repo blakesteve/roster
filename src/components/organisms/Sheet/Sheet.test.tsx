@@ -938,15 +938,25 @@ describe("Sheet", () => {
         expect(container().style.bottom).toBe("");
         expect(panel().style.paddingBottom).toBe("");
 
-        // Up again, then the field left: back at the bottom.
+        // Up again, then the field left: still on the keyboard, which is
+        // still up, and marked, until the keyboard goes down.
         act(() => {
           Object.assign(viewport, { height: 400, offsetTop: 60 });
           viewport.dispatchEvent(new Event("resize"));
         });
         expect(container().style.bottom).toBe("340px");
+        expect(panel()).toHaveAttribute("data-keyboard");
         act(() => city.blur());
+        expect(container().style.bottom).toBe("340px");
+        expect(cap()).toBe("400px");
+        expect(panel()).toHaveAttribute("data-keyboard");
+        act(() => {
+          Object.assign(viewport, { height: LAYOUT, offsetTop: 0 });
+          viewport.dispatchEvent(new Event("resize"));
+        });
         expect(container().style.bottom).toBe("");
         expect(cap()).toBe("");
+        expect(panel()).not.toHaveAttribute("data-keyboard");
       });
 
       it("moves nothing where the keyboard shrinks the layout viewport too", async () => {
