@@ -168,6 +168,17 @@ const TONE: Record<QueueTone, Pick<ButtonProps, "colorScheme" | "variant">> = {
   neutral: { colorScheme: "neutral", variant: "outline" },
 };
 
+/* Below 9.25rem of card column, where a phone at large text puts it, the
+   step's and the action bar's buttons stack, each the column's full width,
+   with 0.75rem a side in place of `lg`'s 2rem. Their height stays `lg`'s.
+   9.25rem is where Cancel, and a one-word decision as long as "Decline",
+   stop fitting the step's frame, at 100% and 200% text in Chromium and
+   WebKit. The step and the bar share it, so pressing a decision keeps its
+   buttons where they were. A label with a longer word can still run past
+   a column a little wider. The column (the item's, inside the Card) is the
+   query container. */
+const NARROW_BUTTON = "rst:@max-[9.25rem]:w-full rst:@max-[9.25rem]:px-3";
+
 const KIT: QueueActionKit<unknown> = { edit: editAction };
 
 /** The checked edit action as it really is, for the queue's own use. */
@@ -585,7 +596,7 @@ function ModerationQueue<T>({
 
   /* Ids come from the item's position, not its key: a key may hold spaces,
      and `aria-labelledby` splits on them. */
-  const stepParts = (s: Step<T>, index: number) => {
+  const stepParts = (s: Step<T>, index: number, buttonClass?: string) => {
     const { action } = s;
     const edit = editOf(action);
     const current = itemsRef.current.get(s.key) ?? s.item;
@@ -602,12 +613,13 @@ function ModerationQueue<T>({
         aria-describedby={blocked ? messageId : undefined}
         onClick={() => submit(s.key)}
         data-queue-submit=""
+        className={buttonClass}
       >
         {edit ? edit.edit.submitLabel : action.label}
       </QueueButton>
     );
     const cancelButton = (
-      <QueueButton variant="ghost" colorScheme="neutral" blocked={busy} onClick={() => cancel(s.key)}>
+      <QueueButton variant="ghost" colorScheme="neutral" blocked={busy} onClick={() => cancel(s.key)} className={buttonClass}>
         {l.cancel}
       </QueueButton>
     );
@@ -662,7 +674,7 @@ function ModerationQueue<T>({
   };
 
   const inlineStep = (s: Step<T>, index: number) => {
-    const { submitButton, cancelButton, fields } = stepParts(s, index);
+    const { submitButton, cancelButton, fields } = stepParts(s, index, NARROW_BUTTON);
     const promptId = `${id}-step-${index}-prompt`;
     const edit = editOf(s.action);
     /* Reason before confirm, as submit has it: the reason step's submit is
@@ -680,7 +692,11 @@ function ModerationQueue<T>({
             cancel(s.key);
           }
         }}
-        className="rst:flex rst:flex-col rst:gap-3 rst:rounded-lg rst:border rst:border-[var(--roster-card-border)] rst:p-4 rst:focus-visible:outline-hidden rst:focus-visible:ring-2 rst:focus-visible:ring-ring"
+        /* Below the column's 9.25rem the frame becomes a rule above the
+           step: its top border, still 1rem above the prompt, and no sides,
+           corners or bottom, so the fields and buttons get the column's full
+           width and the decision still reads as starting there. */
+        className="rst:flex rst:flex-col rst:gap-3 rst:rounded-lg rst:border rst:border-[var(--roster-card-border)] rst:p-4 rst:focus-visible:outline-hidden rst:focus-visible:ring-2 rst:focus-visible:ring-ring rst:@max-[9.25rem]:rounded-none rst:@max-[9.25rem]:border-x-0 rst:@max-[9.25rem]:border-b-0 rst:@max-[9.25rem]:px-0 rst:@max-[9.25rem]:pb-0"
       >
         <p id={promptId} className="rst:text-sm rst:font-medium rst:text-[var(--roster-control-text)]">
           {prompt}
@@ -712,6 +728,7 @@ function ModerationQueue<T>({
               loadingLabel={l.busy}
               blocked={!!busyAction && busyAction !== action.id}
               onClick={() => open(item, action)}
+              className={NARROW_BUTTON}
             >
               {action.label}
             </QueueButton>
@@ -801,13 +818,24 @@ function ModerationQueue<T>({
                   className="rst:rounded-xl rst:focus-visible:outline-hidden rst:focus-visible:ring-2 rst:focus-visible:ring-ring rst:focus-visible:ring-offset-2 rst:ring-offset-background"
                 >
                   <Card padding={density === "compact" ? "sm" : "md"}>
-                    <div className={cn("rst:flex rst:flex-col", density === "compact" ? "rst:gap-3" : "rst:gap-4")}>
+                    {/* The query container for the narrow step and bar
+                        (`NARROW_BUTTON`). A query container sizes itself as
+                        if it held nothing across, so it takes the card's
+                        width, as it does in block flow already; in a slot
+                        that sizes the queue to its content, the queue needs a
+                        width of its own. */}
+                    <div className={cn("rst:@container rst:flex rst:flex-col", density === "compact" ? "rst:gap-3" : "rst:gap-4")}>
                       <div className="rst:flex rst:flex-wrap rst:items-baseline rst:gap-x-3 rst:gap-y-1">
                         <ItemHeading id={hid} className="rst:text-base rst:font-semibold">
                           {itemLabel(item)}
                         </ItemHeading>
+                        {/* `min-w-0`: a Badge keeps its words on one line,
+                            so without it the widest one set the row's least
+                            width and the row ran past a narrow card. With it
+                            the row takes the card's width, and a Badge too
+                            long for that ends in an ellipsis. */}
                         {meta && (
-                          <div className="rst:flex rst:flex-wrap rst:items-center rst:gap-2 rst:text-sm rst:text-gray-600 rst:dark:text-gray-300">
+                          <div className="rst:flex rst:min-w-0 rst:flex-wrap rst:items-center rst:gap-2 rst:text-sm rst:text-gray-600 rst:dark:text-gray-300">
                             {meta}
                           </div>
                         )}
