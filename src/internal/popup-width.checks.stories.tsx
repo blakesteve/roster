@@ -27,7 +27,8 @@ import { left, transitionsEnd } from "../test/end-states";
  *   by 720 and by 800, five to a story; a Select and a MultiSelect 5 times
  *   each. Opened from the keyboard, since a pointer waits for a moving box to
  *   settle. The twin, Headless UI's combobox with its panel at
- *   `--input-width` inline as 5.22 had it, raises the error on every open.
+ *   `--input-width` inline as 5.22 had it, raises the error through the same
+ *   five opens a check story makes.
  * - **The panel holds its width through the entrance**, read at ten points
  *   through it, and is its control's width once settled, for all three. The
  *   twin's grows.
@@ -198,12 +199,17 @@ export const TheTwinRaisesTheLoop: Story = {
     const { errors, stop } = listen(true);
     const per: number[] = [];
     try {
-      for (const gap of [0, 50, 100]) per.push(await openDuringEntrance(real, "combobox", gap, errors));
+      for (const gap of GAPS) per.push(await openDuringEntrance(real, "combobox", gap, errors));
     } finally {
       stop();
     }
     console.info(`POPUP WIDTH ${engine()} twin: ${JSON.stringify(per)}`);
-    for (const n of per) await expect(n).toBeGreaterThan(0);
+    /* A check story fails on an error from any one of its opens, so the twin,
+       given the same five, shows a check would see 5.22's panel if one of them
+       raises the loop. Not every one: on a slow runner an open late in the
+       entrance can land after it, where nothing moves, and CI's WebKit raised
+       [3,1,0] at 0, 50 and 100ms. */
+    await expect(per.reduce((sum, n) => sum + n, 0)).toBeGreaterThan(0);
   },
 };
 
