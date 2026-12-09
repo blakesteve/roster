@@ -14,7 +14,11 @@ import { realInputOrSkip, type RealInput } from "../../../test/real-input";
  * - **An open list is named by its field:** "Sport", the label, not "Zone 1",
  *   the value on the button that opened it. With no visible label, by the
  *   field's `aria-label`. In MultiSelect too.
- * - **The triggers are unchanged:** the label then the value, "Sport Zone 1".
+ * - **A trigger is named by its field, then its value:** "Sport Zone 1", from
+ *   the label or, with no label, from the field's `aria-label`, and in
+ *   MultiSelect "Sports NFL, NBA". Through 5.30.0 an `aria-label` alone landed
+ *   on the wrapper, which has no role, and the trigger was named by its value
+ *   alone: "Zone 1". With both, the label wins, for the trigger and the list.
  * - **The twin** is Headless UI's listbox as Roster drew it on 5.25: its open
  *   list is named by its button, the value.
  *
@@ -77,6 +81,12 @@ function Fields() {
       <div data-case="multi, aria-label">
         <MultiSelect aria-label="Sports" options={SPORTS} value={["nfl", "nba"]} onChange={noop} />
       </div>
+      <div data-case="select, label and aria-label">
+        <Select label="Sport" aria-label="League" options={ZONES} value="zone-1" onChange={noop} />
+      </div>
+      <div data-case="multi, label and aria-label">
+        <MultiSelect label="Sports" aria-label="Leagues" options={SPORTS} value={["nfl", "nba"]} onChange={noop} />
+      </div>
       <div data-case="twin">
         <HeadlessDefaults />
       </div>
@@ -84,7 +94,15 @@ function Fields() {
   );
 }
 
-const CASES = ["select", "select, aria-label", "multi", "multi, aria-label", "twin"] as const;
+const CASES = [
+  "select",
+  "select, aria-label",
+  "multi",
+  "multi, aria-label",
+  "select, label and aria-label",
+  "multi, label and aria-label",
+  "twin",
+] as const;
 type Case = (typeof CASES)[number];
 const trigger = (c: Case) => document.querySelector<HTMLElement>(`[data-case="${c}"] button[aria-haspopup="listbox"]`)!;
 const listbox = () => document.querySelector<HTMLElement>('[role="listbox"]');
@@ -149,9 +167,14 @@ export const AnOpenListIsNamedByItsField: Story = {
     /* The page's name first; the tree's after it, where it's read. */
     const both = (name: string) => (tree ? [name, name] : [name]);
     await expect(got.select).toEqual({ trigger: both('button "Sport Zone 1"'), list: both('listbox "Sport"') });
-    await expect(got["select, aria-label"]).toEqual({ trigger: both('button "Zone 1"'), list: both('listbox "Sport"') });
+    await expect(got["select, aria-label"]).toEqual({ trigger: both('button "Sport Zone 1"'), list: both('listbox "Sport"') });
     await expect(got.multi).toEqual({ trigger: both('button "Sports NFL, NBA"'), list: both('listbox "Sports"') });
-    await expect(got["multi, aria-label"]).toEqual({ trigger: both('button "NFL, NBA"'), list: both('listbox "Sports"') });
+    await expect(got["multi, aria-label"]).toEqual({ trigger: both('button "Sports NFL, NBA"'), list: both('listbox "Sports"') });
+    /* Given both, the label names the trigger and the list. */
+    await expect(got["select, label and aria-label"]).toEqual({ trigger: both('button "Sport Zone 1"'), list: both('listbox "Sport"') });
+    await expect(got["multi, label and aria-label"]).toEqual({ trigger: both('button "Sports NFL, NBA"'), list: both('listbox "Sports"') });
+    /* No field's wrapper carries an `aria-label`: it names a div with no role. */
+    await expect(document.querySelectorAll('[data-case] > [aria-label]').length).toBe(0);
     /* The twin: the same trigger, its open list named by the value. */
     await expect(got.twin).toEqual({ trigger: both('button "Sport Zone 1"'), list: both('listbox "Zone 1"') });
   },

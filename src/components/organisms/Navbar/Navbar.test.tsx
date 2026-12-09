@@ -899,3 +899,93 @@ describe("slots drawn by placement", () => {
     }
   });
 });
+
+describe("the current page is named, not only colored", () => {
+  const items = [
+    { label: "Home", path: "/" },
+    { label: "Leagues", path: "/leagues" },
+    { label: "Schedule", path: "/schedule" },
+  ];
+  const userMenuItems = [
+    { label: "Profile", path: "/profile" },
+    { label: "Settings", path: "/settings" },
+  ];
+  const props = { ...defaultProps, items, userMenuItems, user: mockUser };
+  /* Every link's name against its aria-current, in the order they render.
+     The user menu's links are menu items by role, so this goes by href. */
+  const currents = (root: HTMLElement) =>
+    [...root.querySelectorAll("a[href]")].map((link) => [link.textContent, link.getAttribute("aria-current")]);
+
+  const openPanel = async () => {
+    fireEvent.click(screen.getByRole("button", { name: /open main menu/i }));
+    return (await waitFor(() => {
+      const panel = document.querySelector<HTMLElement>("[data-roster-mobile-panel]");
+      expect(panel).not.toBeNull();
+      return panel;
+    }))!;
+  };
+  const openUserMenu = async () => {
+    fireEvent.click(screen.getByRole("button", { name: /user menu/i }));
+    return await screen.findByRole("menu");
+  };
+
+  it("marks the active link in the bar and the mobile panel, and no other", async () => {
+    render(<Navbar {...props} activePath="/leagues" />);
+    const bar = screen.getByRole("link", { name: "Leagues" }).parentElement as HTMLElement;
+    expect(currents(bar)).toEqual([
+      ["Home", null],
+      ["Leagues", "page"],
+      ["Schedule", null],
+    ]);
+    expect(currents(await openPanel())).toEqual([
+      ["Home", null],
+      ["Leagues", "page"],
+      ["Schedule", null],
+      ["Profile", null],
+      ["Settings", null],
+    ]);
+  });
+
+  it("marks an active user item in the panel and the user menu", async () => {
+    render(<Navbar {...props} activePath="/settings" />);
+    expect(currents(await openUserMenu())).toEqual([
+      ["Profile", null],
+      ["Settings", "page"],
+    ]);
+    cleanup();
+    render(<Navbar {...props} activePath="/settings" />);
+    const panel = await openPanel();
+    expect(currents(panel).filter(([, current]) => current !== null)).toEqual([["Settings", "page"]]);
+  });
+
+  it("marks nothing with no activePath", async () => {
+    render(<Navbar {...props} activePath={undefined} />);
+    expect(document.querySelectorAll("[aria-current]")).toHaveLength(0);
+    await openPanel();
+    expect(document.querySelectorAll("[aria-current]")).toHaveLength(0);
+    cleanup();
+    render(<Navbar {...props} activePath={undefined} />);
+    await openUserMenu();
+    expect(document.querySelectorAll("[aria-current]")).toHaveLength(0);
+  });
+
+  it("reaches the element through a router's link, in the bar, the panel and the user menu", async () => {
+    /* Shaped like next/link: takes href, renders an anchor, sets no
+       aria-current of its own. */
+    const RouterLink = ({ to: _to, ...rest }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { to?: string }) => {
+      void _to;
+      return <a data-router="" {...rest} />;
+    };
+    render(<Navbar {...props} routerElement={RouterLink} activePath="/leagues" />);
+    const leagues = screen.getByRole("link", { name: "Leagues" });
+    expect([leagues.hasAttribute("data-router"), leagues.getAttribute("aria-current")]).toEqual([true, "page"]);
+    const panel = await openPanel();
+    const inPanel = within(panel).getByRole("link", { name: "Leagues" });
+    expect([inPanel.hasAttribute("data-router"), inPanel.getAttribute("aria-current")]).toEqual([true, "page"]);
+    cleanup();
+    render(<Navbar {...props} routerElement={RouterLink} activePath="/profile" />);
+    const menu = await openUserMenu();
+    const profile = within(menu).getByRole("menuitem", { name: "Profile" });
+    expect([profile.hasAttribute("data-router"), profile.getAttribute("aria-current")]).toEqual([true, "page"]);
+  });
+});

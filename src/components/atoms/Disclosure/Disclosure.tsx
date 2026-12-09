@@ -75,7 +75,12 @@ const Disclosure = ({
             "rst:border-b-transparent rst:dark:border-b-transparent",
         )}
       >
-        <span className="rst:flex-1 rst:text-left rst:text-inherit">{title}</span>
+        {/* `min-w-0`: a flex item's least width is otherwise its content's,
+            so a long title, even one that truncates inside, held the span at
+            its full width and ran under the chevron and past the row. With
+            it, the title shrinks to the row, and its own `truncate` or
+            wrapping works inside. A title that fits is where it was. */}
+        <span className="rst:min-w-0 rst:flex-1 rst:text-left rst:text-inherit">{title}</span>
         <span
           className={cn(
             "rst:ml-2 rst:flex rst:items-center rst:transition-transform rst:duration-200 rst:motion-reduce:transition-none rst:text-inherit",

@@ -735,3 +735,47 @@ describe("Select theming", () => {
   });
 
 });
+
+describe("a Select named by aria-label alone", () => {
+  const zones = [
+    { value: "zone-1", label: "Zone 1" },
+    { value: "zone-2", label: "Zone 2" },
+  ];
+  const triggerOf = (container: HTMLElement) => container.querySelector<HTMLElement>('button[aria-haspopup="listbox"]')!;
+
+  it("names its trigger by the aria-label, then the value, as a label does", () => {
+    const { container } = render(<Select aria-label="Sport" options={zones} value="zone-1" onChange={() => {}} />);
+    const trigger = triggerOf(container);
+    expect(trigger).toBe(screen.getByRole("button", { name: "Sport Zone 1" }));
+    /* The wrapper carries no name of its own, and the words aren't left
+       anywhere they'd be read on their own. */
+    expect(container.querySelector("[aria-label]")).toBeNull();
+    const nameSpan = document.getElementById(trigger.getAttribute("aria-labelledby")!.split(" ")[0])!;
+    expect([nameSpan.textContent, nameSpan.hidden]).toEqual(["Sport", true]);
+  });
+
+  /* By its wiring: the label then the button, as Headless UI writes it. jsdom's
+     name computation reads a labeled trigger as the label alone, so the names
+     themselves are read in browsers, in Select.names.checks.stories.tsx. */
+  const namedByLabel = (container: HTMLElement) => {
+    const trigger = triggerOf(container);
+    return trigger.getAttribute("aria-labelledby") === `${container.querySelector("label")!.id} ${trigger.id}`;
+  };
+
+  it("is unchanged with a label, which wins over an aria-label", () => {
+    const { container } = render(<Select label="Sport" options={zones} value="zone-1" onChange={() => {}} />);
+    expect(namedByLabel(container)).toBe(true);
+    expect(container.querySelector("span[hidden]:not([style])")).toBeNull();
+    cleanup();
+    const both = render(<Select label="Sport" aria-label="League" options={zones} value="zone-1" onChange={() => {}} />);
+    expect(namedByLabel(both.container)).toBe(true);
+    expect(both.container.textContent).not.toContain("League");
+    expect(both.container.querySelector("[aria-label]")).toBeNull();
+  });
+
+  it("names the open list by the aria-label, as it did", () => {
+    render(<Select aria-label="Sport" options={zones} value="zone-1" onChange={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: "Sport Zone 1" }));
+    expect(screen.getByRole("listbox", { name: "Sport" })).toBeInTheDocument();
+  });
+});

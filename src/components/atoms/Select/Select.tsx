@@ -26,6 +26,7 @@ import {
   usePopupWidth,
 } from "../../../internal/popup";
 import { useKeyFocus } from "../../../internal/key-focus";
+import { useAriaLabelName } from "../../../internal/aria-label-name";
 import { DescribedButton, DescribedDiv } from "../../../internal/described";
 
 export type SelectOption = {
@@ -97,7 +98,12 @@ const Select = ({
      Headless UI's `invalid` are taken off `props`, which land on the wrapper,
      where they would do nothing, and said on the trigger. */
   const invalid = isFieldInvalid(hasError, props);
-  const fieldProps = withoutInvalidProps(props);
+  /* `aria-label` is taken off too: it names the trigger and the open list,
+     where on the wrapper it named a div with no role. */
+  const { "aria-label": ariaLabel, ...fieldProps } = withoutInvalidProps(props);
+  /* With no `label`, the trigger's name from `aria-label`, then the value,
+     as a label's is (src/internal/aria-label-name.tsx). */
+  const ariaLabelName = useAriaLabelName(label, ariaLabel);
 
   /* The `.dark` carry and the panel's classes are shared with `Combobox` and
      `Multi-select` — see `src/internal/popup.ts` for why neither is inlined
@@ -118,8 +124,9 @@ const Select = ({
        handlers all typechecked and were then silently dropped on the floor.
 
        Except `aria-describedby`, which goes on the trigger, after the helper
-       text's: on this wrapper, with no role, it described nothing. Other
-       `aria-*` still land here. */
+       text's, and `aria-label`, which names the trigger and the list: on this
+       wrapper, with no role, each did nothing. Other `aria-*` still land
+       here. */
     <Field
       /* `disabled` reaches the Field, not only the Listbox. Without it the
          Field's DisabledProvider stays false, so the Label never picks up its
@@ -139,6 +146,7 @@ const Select = ({
           {label}
         </Label>
       )}
+      {ariaLabelName.name}
 
       <Listbox
         value={value ?? undefined}
@@ -152,6 +160,7 @@ const Select = ({
             as={DescribedButton}
             ref={measurePopupWidth}
             callerDescribedBy={ariaDescribedBy}
+            {...ariaLabelName.control}
             /* Said, because Headless UI only works it out for an `as` of
                "button", and otherwise not until the element is there: the
                first render, and a server's, had no `type`, and a tap before
@@ -203,7 +212,7 @@ const Select = ({
             <ListboxOptions
               as={DescribedDiv}
               callerLabelledBy={label ? labelId : undefined}
-              callerLabel={label ? undefined : props["aria-label"]}
+              callerLabel={label ? undefined : ariaLabel}
               anchor={POPUP_ANCHOR}
               style={popupWidthStyle}
               className={cn(

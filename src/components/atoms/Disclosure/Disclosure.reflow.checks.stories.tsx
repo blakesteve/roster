@@ -1,0 +1,193 @@
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { composeStories } from "@storybook/react-vite";
+import { expect } from "storybook/test";
+import { Disclosure } from "./Disclosure";
+import * as stories from "./Disclosure.stories";
+import { realInputOrSkip } from "../../../test/real-input";
+import { MAIN, STILL, apart, at, boxes, engine, r2, restore, twin } from "../../../test/reflow";
+
+/**
+ * A Disclosure's title shrinks to its row: a long title that truncates inside
+ * ends inside the button, before the chevron, and whatever sits at its end
+ * shows. Measured as rendered in Chromium and WebKit.
+ *
+ * - **A long unbroken name with `truncate`,** and a record after it, at 320px
+ *   and 200% text and at 375px and 100%: the title ends before the chevron,
+ *   the record shows whole, and nothing scrolls sideways. The twin, `main`'s
+ *   title span put back (`MAIN.disclosure`), runs under the chevron and past
+ *   the button.
+ * - **Where the title fits nothing moves:** every Disclosure story, at 320 to
+ *   1,280px and 100 and 200%, against the twin, every box and every line of
+ *   words to 0.05px, wherever the twin's title ends before its chevron and
+ *   the chevron is inside the button. At 100% that's every story at every
+ *   width but one: Outline's title and Badge, at 320px, pushed main's chevron
+ *   past the button, and now shrink.
+ *
+ * Checks, not documentation: hidden from the sidebar and the docs page. Story
+ * styling is inline, so none of it ships in roster.css.
+ */
+const meta = {
+  title: "Atoms/Disclosure/Reflow checks",
+  tags: ["!dev", "!autodocs", "real-input"],
+  parameters: { layout: "fullscreen" },
+} satisfies Meta;
+
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+const NAME = "Bartholomew-Featherstonehaugh-Worthington";
+/* A title a caller writes: a name that truncates, and a record at its end. */
+const Title = () => (
+  <span data-title="" style={{ display: "flex", alignItems: "baseline", gap: "0.5rem" }}>
+    <span data-name="" style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+      {NAME}
+    </span>
+    <span data-record="" style={{ flexShrink: 0 }}>
+      10-3
+    </span>
+  </span>
+);
+
+function Long() {
+  return (
+    <div style={{ padding: "8px 16px" }}>
+      <style>{STILL}</style>
+      {(["white", "outline", "ghost"] as const).map((variant) => (
+        <div key={variant} data-case={variant} style={{ marginBottom: 8 }}>
+          <Disclosure variant={variant} title={<Title />}>
+            Standings detail.
+          </Disclosure>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+type Box = { l: number; r: number };
+const box = (el: Element): Box => {
+  const r = el.getBoundingClientRect();
+  return { l: r.left, r: r.right };
+};
+/* The title against its button, its chevron and the page, left to right. */
+const reading = (c: Element) => {
+  const button = c.querySelector("button")!;
+  const chevron = button.lastElementChild!;
+  const title = box(c.querySelector("[data-title]")!);
+  const record = box(c.querySelector("[data-record]")!);
+  const name = c.querySelector<HTMLElement>("[data-name]")!;
+  return {
+    /* Before a chevron that is itself inside the button: main's title pushed
+       the chevron out ahead of it. */
+    beforeChevron: r2(box(chevron).l - title.r) >= 0 && box(chevron).r <= box(button).r + 0.05,
+    recordInButton: record.r <= box(button).r + 0.05 && record.r <= box(chevron).l + 0.05,
+    truncated: name.scrollWidth > name.clientWidth,
+  };
+};
+const sideways = () => r2(document.documentElement.scrollWidth - window.innerWidth);
+
+export const ALongTitleShrinksToItsRow: Story = {
+  render: () => <Long />,
+  play: async () => {
+    const real = realInputOrSkip();
+    if (!real) return;
+    const was = twin(MAIN.disclosure);
+    const got: Record<string, unknown> = {};
+    const before: Record<string, unknown> = {};
+    try {
+      for (const [width, percent] of [[320, 200], [375, 100]] as const) {
+        await at(real, width, percent);
+        for (const c of document.querySelectorAll("[data-case]")) {
+          got[`${width} ${percent}% ${c.getAttribute("data-case")}`] = reading(c);
+        }
+        got[`${width} ${percent}% sideways`] = sideways();
+        await was.on();
+        for (const c of document.querySelectorAll("[data-case]")) {
+          before[`${width} ${percent}% ${c.getAttribute("data-case")}`] = reading(c);
+        }
+        before[`${width} ${percent}% sideways`] = sideways();
+        await was.off();
+      }
+    } finally {
+      was.remove();
+      await restore(real);
+    }
+    console.info(`DISCLOSURE TITLE ${engine()} ${JSON.stringify(got)} main's: ${JSON.stringify(before)}`);
+    for (const key of Object.keys(got)) {
+      if (key.endsWith("sideways")) await expect(got[key]).toBe(0);
+      else await expect(got[key]).toEqual({ beforeChevron: true, recordInButton: true, truncated: true });
+    }
+    // The twin: main's title runs under the chevron, its record past the button, and the page scrolls.
+    for (const key of Object.keys(before)) {
+      if (key.endsWith("sideways")) await expect(before[key]).toBeGreaterThan(0);
+      else await expect(before[key]).toMatchObject({ beforeChevron: false, recordInButton: false });
+    }
+  },
+};
+
+const STORIES = composeStories(stories);
+
+function AllStories() {
+  return (
+    <div style={{ padding: "8px 16px" }}>
+      <style>{STILL}</style>
+      {Object.entries(STORIES).map(([name, S]) => (
+        <div key={name} data-story={name} style={{ marginBottom: 8 }}>
+          <S />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/* Whether every title in a story ends before its chevron, and the chevron
+   inside its button. */
+const fits = (story: Element) =>
+  [...story.querySelectorAll("button[aria-expanded]")].every((b) => {
+    const title = b.firstElementChild!;
+    const chevron = box(b.lastElementChild!);
+    const range = document.createRange();
+    range.selectNodeContents(title);
+    const right = Math.max(box(title).r, ...[...range.getClientRects()].map((r) => r.right));
+    return right <= chevron.l + 0.05 && chevron.r <= box(b).r + 0.05;
+  });
+
+export const WhereTheTitleFitsNothingMoves: Story = {
+  render: () => <AllStories />,
+  play: async () => {
+    const real = realInputOrSkip();
+    if (!real) return;
+    const was = twin(MAIN.disclosure);
+    const moved: string[] = [];
+    const read: string[] = [];
+    const misfit: string[] = [];
+    try {
+      const sizes: [number, number][] = [320, 375, 414, 640, 768, 1280].map((w) => [w, 100]);
+      sizes.push([320, 200], [375, 200], [640, 200], [1280, 200]);
+      for (const [width, percent] of sizes) {
+        await at(real, width, percent);
+        const stories = [...document.querySelectorAll("[data-story]")];
+        const now = stories.map((s) => boxes(s));
+        await was.on();
+        stories.forEach((s, i) => {
+          if (!fits(s)) {
+            misfit.push(`${width} ${percent}% ${s.getAttribute("data-story")}`);
+            return;
+          }
+          read.push(`${width} ${percent}% ${s.getAttribute("data-story")}`);
+          if (apart(now[i], boxes(s)) > 0.05) moved.push(`${width} ${percent}% ${s.getAttribute("data-story")}`);
+        });
+        await was.off();
+      }
+    } finally {
+      was.remove();
+      await restore(real);
+    }
+    console.info(
+      `DISCLOSURE UNCHANGED ${engine()} ${read.length} read, ${moved.length} moved: ${moved.join(", ")}; main's titles that don't fit: ${misfit.join(", ")}`,
+    );
+    // Every story's titles fit main's at 100% at every width but one: Outline's
+    // title and its Badge, at 320px, pushed main's chevron past the button.
+    await expect(misfit.filter((m) => m.includes(" 100% "))).toEqual(["320 100% Outline"]);
+    await expect(moved).toEqual([]);
+  },
+};

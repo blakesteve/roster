@@ -25,6 +25,8 @@ export interface MenuLinkProps {
   "aria-disabled"?: true;
   "aria-keyshortcuts"?: string;
   "aria-describedby"?: string;
+  /** The `aria-current` its `MenuItem` was given, if any. */
+  "aria-current"?: React.AriaAttributes["aria-current"];
   "data-menu-item": "";
   onClick: (event: React.MouseEvent<HTMLAnchorElement>) => void;
   onKeyDown: (event: React.KeyboardEvent<HTMLAnchorElement>) => void;
@@ -873,10 +875,15 @@ export interface MenuItemProps extends ItemContent {
   href?: string;
   /** Close the menu once chosen. On by default. */
   closeOnSelect?: boolean;
+  /**
+   * Marks the item current, as `"page"` for a link to the page being shown.
+   * Reaches the element, the `linkComponent`'s included, as `aria-current`.
+   */
+  "aria-current"?: React.AriaAttributes["aria-current"];
 }
 
 /** One action. With `href`, a link. */
-function MenuItem({ onSelect, href, closeOnSelect = true, disabled, destructive, keyshortcuts, textValue, className, ...content }: MenuItemProps) {
+function MenuItem({ onSelect, href, closeOnSelect = true, disabled, destructive, keyshortcuts, textValue, className, "aria-current": current, ...content }: MenuItemProps) {
   const tree = useTree("MenuItem");
   const level = useLevel("MenuItem");
   const descriptionId = React.useId();
@@ -888,6 +895,7 @@ function MenuItem({ onSelect, href, closeOnSelect = true, disabled, destructive,
     "aria-disabled": disabled ? (true as const) : undefined,
     "aria-keyshortcuts": keyshortcuts,
     "aria-describedby": content.description != null ? descriptionId : undefined,
+    "aria-current": current,
     "data-menu-item": "" as const,
     "data-menu-text": textValue,
     "data-destructive": destructive ? "" : undefined,

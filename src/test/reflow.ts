@@ -159,5 +159,9 @@ export const MAIN = {
   /* The item's column no query container, so the narrow step and bar never
      apply: the frame, `lg`'s padding, and buttons at their own widths. */
   moderationQueueNarrow: "[data-queue-item] .rst\\:\\@container{container-type:normal}",
+  /* An option's label column with no `wrap-anywhere`. */
+  radioGroup: "[role=radiogroup] .rst\\:wrap-anywhere{overflow-wrap:normal}",
+  /* A Disclosure's title with no `min-w-0`. */
+  disclosure: "button[aria-expanded] > .rst\\:min-w-0.rst\\:flex-1.rst\\:text-left{min-width:auto}",
 };
 export const ALL_MAIN = Object.values(MAIN).join("");
