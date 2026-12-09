@@ -9,14 +9,39 @@
  * that drifted two minor versions behind before anyone noticed it sitting next
  * to a live one.
  *
- * The count has to come from a real run rather than from counting `it(` in the
- * source: `it.each` expands at runtime, so a static count is wrong by however
- * many table-driven cases the suite has, which here is dozens.
+ * The count has to come from vitest rather than from counting `it(` in the
+ * source: `it.each` expands as the file is collected, so a static count is
+ * wrong by however many table-driven cases the suite has, which here is dozens.
  *
- * Runs from `prepack`, not from `build`. The suite takes long enough that
- * paying for it on every local build would be a tax on the wrong people, and
- * the only moment this number has to be right is the moment the tarball is
- * built.
+ * It comes from `vitest list`, which collects every test in every project and
+ * browser, each `it.each` case included, and runs none of them. Through 5.30.0
+ * it came from a whole `vitest run`, with a retry, and a release's `prepack`
+ * took 13 or 14 minutes, nearly all of it for one number the release PR's CI
+ * had already earned on the same commit. The list gives the same number:
+ * 3,555 tests in 273 files on 5.30.0's commit, as that release's run
+ * published. A test skipped where it's declared, `.skip`, `.todo` or
+ * `skipIf`, is left out of both. One that skipped itself while running, with `ctx.skip()`, would be
+ * counted here and not by a run; 5.30.0 had none, which is why they agree.
+ *
+ * Whether the tests pass isn't this file's question. The release PR's CI runs
+ * every project on the commit being published, as it does on every pull
+ * request, and that's the pass gate, as it is for every change. Through 5.30.0
+ * this file held that a published count must never come from a failed run,
+ * and ran the whole suite a second time, after CI, to make sure.
+ *
+ * What it does guard is the number. A list that fails writes nothing: a file
+ * that throws as it loads, or a describe that throws while it's collected,
+ * makes vitest print the error, write no list and exit 1. Any exit but 0
+ * refuses, and so does a missing list on its own, since vitest's path for an
+ * unhandled error during collection sets no exit code. So does a list of zero
+ * tests, which is what a filter that matches nothing writes, with an exit of
+ * 0, and which would read as an authoritative "0 tests". Then `prepack` exits
+ * non-zero and the pack stops, with no `meta.json`.
+ *
+ * Runs from `prepack`, not from `build`. Listing starts both browsers and
+ * loads every story, a minute and a half on a quiet machine and three or more
+ * on a busy one, and the only moment this number has to be right is the
+ * moment the tarball is built.
  *
  * `prepack` rather than `prepublishOnly`, which was the first attempt and
  * shipped 4.6.1 without the file. `prepublishOnly` fires only on `npm publish`,
@@ -24,15 +49,6 @@
  * version went out with the writer wired up and never run. `prepack` runs for
  * `npm pack` too, so `tar -tzf` on a local tarball answers the question before
  * anyone publishes anything.
- *
- * Each failing test gets one retry (`--retry=1`), and `meta.json` records how
- * many passed only on it. A real-browser test can time out once on a busy
- * machine and pass on a second try, and a publish shouldn't stop for that.
- * Anything else that fails the run stops it: vitest's exit code is the
- * authority, so a file that throws as it loads, or an error thrown after a
- * test passed, stops it too, though no test failed. Then what failed is
- * printed, since vitest's own output is ignored here, and no `meta.json` is
- * written: a published count never comes from a failed run.
  */
 
 import { execFileSync } from "node:child_process";
@@ -42,45 +58,33 @@ import { tmpdir } from "node:os";
 import { pathToFileURL } from "node:url";
 
 /**
- * The whole of the decision, separated from running vitest so it can be tested
+ * The whole of the count, separated from running vitest so it can be tested
  * against a fixture. Getting a field wrong here publishes a number to a public
  * page, which is the failure this file exists to prevent, so it is worth
  * pinning.
+ *
+ * `list` is what `vitest list --json` wrote: one entry for each test in each
+ * project and browser that collects it, or `null` where it wrote nothing.
  */
-export function buildMeta(run, pkg, retries = { failed: [], passedOnRetry: [] }) {
-  /* After the retry. Either report's word is enough: the JSON report's count
-     catches a failure the retry report missed, and the other way round. */
-  const failed = retries.failed.length || run.numFailedTests || 0;
-  if (failed) {
-    const names = retries.failed.length ? retries.failed.map((n) => `\n  ${n}`).join("") : "";
-    throw new Error(`${failed} ${failed === 1 ? "test" : "tests"} failed, retried once — refusing to write meta.json:${names}`);
+export function buildMeta(list, pkg) {
+  if (!Array.isArray(list)) {
+    throw new Error(
+      "vitest list wrote no list: a test file failed to load, or collecting threw — refusing to write meta.json",
+    );
   }
 
-  /* `numPassedTests` rather than `numTotalTests`: publishing a count that
-     includes failures would be advertising the wrong number, and a failing
-     suite should not reach publish anyway.
-
-     File count is the test files that ran, each once, not `numTotalTestSuites`.
-     Despite the Jest-compatible name, vitest counts `describe` blocks there —
-     166 against 92 real files at the time of writing. Nor is it
-     `testResults.length`, which has an entry for each file in each project
-     and browser that collects it, skipped or not: 699 entries for 219 files
-     on 2 Nov 2026. Reporting either as files is exactly the class of
-     quietly-wrong number this file exists to stop. */
-  const ran = run.testResults.filter((file) =>
-    (file.assertionResults ?? []).some((test) => test.status === "passed" || test.status === "failed"),
-  );
+  /* A test is counted once for each project and browser that runs it, as a
+     run counts it: the touch checks run in Chromium and WebKit, so each is
+     two. A file is counted once, wherever it's collected. */
   const meta = {
     version: pkg.version,
-    tests: run.numPassedTests,
-    testFiles: new Set(ran.map((file) => file.name)).size,
-    /* Passed only on their retry: a number to watch, not a failure. */
-    passedOnRetry: retries.passedOnRetry.length,
+    tests: list.length,
+    testFiles: new Set(list.map((test) => test.file)).size,
   };
 
   if (!meta.tests) {
     throw new Error(
-      "vitest reported zero passing tests — refusing to publish a meta.json " +
+      "vitest list collected zero tests — refusing to publish a meta.json " +
         "that would make the library look untested.",
     );
   }
@@ -88,31 +92,15 @@ export function buildMeta(run, pkg, retries = { failed: [], passedOnRetry: [] })
   return meta;
 }
 
-/**
- * The run's verdict. vitest's exit code decides it: any exit but 0 refuses,
- * whatever the reports say, since a run can fail where no test result shows
- * it. The retry report only names what failed: the tests, the files that
- * didn't load, and the errors nothing caught.
- */
-export function verdict(exit, run, retries, pkg) {
-  if (exit !== 0) {
-    const named = [...(retries?.failed ?? []), ...(retries?.failedFiles ?? []), ...(retries?.unhandled ?? [])];
-    const list = named.length ? `:${named.map((n) => `\n  ${n}`).join("")}` : ", naming nothing; run `npx vitest run` to see why";
-    throw new Error(`vitest exited ${exit} — refusing to write meta.json${list}`);
-  }
-  return buildMeta(run, pkg, retries);
+/** The list's verdict: any exit but 0 refuses, whatever it wrote. */
+export function verdict(exit, list, pkg) {
+  if (exit !== 0) throw new Error(`vitest list exited ${exit} — refusing to write meta.json; its errors are above`);
+  return buildMeta(list, pkg);
 }
 
-/** The run: every test, a failing one retried once, through both reports. */
+/** Every test in every project, collected and not run, as JSON in `report`. */
 export function vitestArgs(report) {
-  return [
-    "vitest",
-    "run",
-    "--retry=1",
-    "--reporter=json",
-    `--outputFile.json=${report}`,
-    "--reporter=./scripts/meta-reporter.mjs",
-  ];
+  return ["vitest", "list", `--json=${report}`];
 }
 
 /**
@@ -121,36 +109,24 @@ export function vitestArgs(report) {
  */
 function main() {
   const scratch = mkdtempSync(join(tmpdir(), "roster-meta-"));
-  const report = join(scratch, "vitest.json");
-  const retryReport = join(scratch, "retries.json");
-  /* No meta.json survives a run that doesn't earn one. */
+  const report = join(scratch, "list.json");
+  /* No meta.json survives a list that doesn't earn one. */
   rmSync("dist/meta.json", { force: true });
 
   try {
     let exit = 0;
     try {
-      execFileSync("npx", vitestArgs(report), {
-        stdio: ["ignore", "ignore", "inherit"],
-        env: { ...process.env, ROSTER_META_REPORT: retryReport },
-      });
+      /* vitest's errors go to stderr, so they show; the list goes to the file. */
+      execFileSync("npx", vitestArgs(report), { stdio: ["ignore", "ignore", "inherit"] });
     } catch (error) {
       exit = typeof error.status === "number" ? error.status : 1;
     }
-    /* With no report at all, vitest stopped before running anything. */
-    const read = (path) => (existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : null);
-    const run = read(report);
-    const retries = read(retryReport);
-    if (exit === 0 && (!run || !retries)) throw new Error("vitest exited 0 but wrote no report — refusing to write meta.json");
-
-    for (const name of retries?.passedOnRetry ?? []) console.log(`↻ passed on its retry: ${name}`);
+    const list = existsSync(report) ? JSON.parse(readFileSync(report, "utf8")) : null;
     const pkg = JSON.parse(readFileSync("package.json", "utf8"));
-    const meta = verdict(exit, run, retries, pkg);
+    const meta = verdict(exit, list, pkg);
 
     writeFileSync("dist/meta.json", JSON.stringify(meta, null, 2) + "\n");
-    console.log(
-      `✓ dist/meta.json — ${meta.tests} tests across ${meta.testFiles} files @ ${meta.version}` +
-        (meta.passedOnRetry ? `, ${meta.passedOnRetry} only on retry` : ""),
-    );
+    console.log(`✓ dist/meta.json — ${meta.tests} tests across ${meta.testFiles} files @ ${meta.version}`);
   } catch (error) {
     console.error(`✗ ${error.message}`);
     process.exitCode = 1;
