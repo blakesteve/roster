@@ -25,8 +25,9 @@ import { left, transitionsEnd } from "../test/end-states";
  * - **No page error** from a short list, one that fits below its field:
  *   a Combobox opened 20 times 0 to 100ms into its Dialog's entrance, at 1280
  *   by 720 and by 800, five to a story; a Select and a MultiSelect 5 times
- *   each. Opened from the keyboard, since a pointer waits for a moving box to
- *   settle. The twin, Headless UI's combobox with its panel at
+ *   each. The entrance is held at that point while the panel opens, then run
+ *   on a step a frame. Opened from the keyboard, since a pointer waits for a
+ *   moving box to settle. The twin, Headless UI's combobox with its panel at
  *   `--input-width` inline as 5.22 had it, raises the error on every open.
  * - **The panel holds its width through the entrance**, read at ten points
  *   through it, and is its control's width once settled, for all three. The
@@ -34,10 +35,10 @@ import { left, transitionsEnd } from "../test/end-states";
  * - **A long list is floating-ui's, and pinned as it is.** A list taller than
  *   the room below its field takes `max-height` from floating-ui's `size`,
  *   and floating-ui's observer resizing it again in the same delivery raises
- *   up to 5 errors an open in Chromium and 3 in WebKit, entering or settled,
- *   held to 6 (with the painted width on top, 14 to 22). floating-ui fixed that in its
- *   #3528, merged 22 Oct 2026 and not yet released; this bound tightens to
- *   zero when Roster takes the release.
+ *   up to 7 errors an open in Chromium and 5 in WebKit, entering or settled,
+ *   held to 12 (with the painted width on top, 20 to 24 while entering).
+ *   floating-ui fixed that in its #3528, merged 22 Oct 2026 and not yet
+ *   released; this bound tightens to zero when Roster takes the release.
  *
  * Checks, not documentation: hidden from the sidebar and the docs page.
  */
@@ -54,6 +55,7 @@ const ZONES = Array.from({ length: 400 }, (_, i) => ({ value: `tz${i}`, label: `
 const SHORT = ZONES.slice(0, 5);
 const SPORTS = Array.from({ length: 5 }, (_, i) => ({ value: `s${i}`, label: `Sport ${i}` }));
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 const engine = () => (navigator.userAgent.includes("Chrome") ? "chromium" : "webkit");
 
 /* Set as the story renders, so a check can open and close the Dialog. */
@@ -106,7 +108,9 @@ type Real = NonNullable<ReturnType<typeof realInputOrSkip>>;
 const control = (field: Field) =>
   document.querySelector<HTMLElement>(field === "combobox" ? '[data-check="combobox"] input' : `[data-check="${field}"] button[aria-haspopup]`);
 const panel = () => document.querySelector<HTMLElement>('[role="listbox"]');
-const entering = () => document.querySelector("#headlessui-portal-root [data-enter], #headlessui-portal-root [data-transition]") !== null;
+/* Marks Headless UI puts on the Dialog's parts while they move. */
+const ENTRANCE = "#headlessui-portal-root [data-enter], #headlessui-portal-root [data-transition]";
+const entering = () => document.querySelector(ENTRANCE) !== null;
 
 /** Page errors from here on, the twin's kept from the console when asked. */
 function listen(quiet = false) {
@@ -126,21 +130,70 @@ async function at1280(real: Real, height: number) {
   await wait(300);
 }
 
+/* The Dialog's entrance: its CSS transitions, held as they start, and where
+   they end. Headless UI starts the entrance two frames after the Dialog
+   mounts. */
+async function holdTheEntrance() {
+  const transitions = () => (document.querySelector("#headlessui-portal-root")?.getAnimations({ subtree: true }) ?? []).filter((a) => a instanceof CSSTransition);
+  for (let i = 0; !transitions().length; i++) {
+    if (i > 30) throw new Error("the Dialog's entrance didn't start");
+    await frame();
+  }
+  await frame();
+  const entrance = transitions();
+  for (const a of entrance) a.pause();
+  return { entrance, end: Math.max(...entrance.map((a) => Number(a.effect!.getComputedTiming().endTime))) };
+}
+
+/* Frames the rest of the entrance is run in once the panel is open, a step
+   a frame: about as many as the entrance draws on its own at 60 a second. */
+const RUN_ON = 15;
+
 /**
- * Opens the Dialog, waits `gap` ms into its entrance, opens `field` from the
- * keyboard, and counts page errors until it's closed again.
+ * Opens the Dialog with its entrance held `gap` ms in, opens `field` from the
+ * keyboard, runs the rest of the entrance with the panel open, and counts
+ * page errors until the Dialog has left. A gap past the entrance's end opens
+ * the panel on a settled Dialog.
+ *
+ * Held, so the panel opens `gap` ms into the entrance however slow the
+ * runner. Opened on a clock instead, a slow runner's panel could open late in
+ * the entrance or after it: the twin then had little or nothing to raise (0
+ * errors at 100ms in CI's WebKit), and Roster's checks had little to check.
+ *
+ * Then run on by hand, RUN_ON steps a frame apart, so every open draws as
+ * many of the entrance's widths with its panel open, however few frames the
+ * runner draws in a second. Not resumed: WebKit, resuming a transition held
+ * and moved past its start, ran it to its end within two frames once the
+ * hold had lasted about 400ms.
  */
 async function openDuringEntrance(real: Real, field: Field, gap: number, errors: string[]) {
   const before = errors.length;
   dialog.open();
+  const { entrance, end } = await holdTheEntrance();
+  const inEntrance = gap < end;
+  for (const a of entrance) {
+    if (inEntrance) a.currentTime = gap;
+    else a.finish();
+  }
+  if (!inEntrance) await transitionsEnd(ENTRANCE, "the entrance");
   await waitFor(() => expect(control(field)).not.toBeNull());
-  await wait(gap);
   control(field)!.focus();
   await real.commands.realPress(["ArrowDown"]);
   await waitFor(() => expect(panel()).not.toBeNull());
-  await wait(350);
+  if (inEntrance) {
+    /* Premise: the panel opened inside the entrance, still held at `gap`. */
+    const held = entrance.every((a) => a.playState === "paused" && Math.abs(Number(a.currentTime) - gap) < 1);
+    await expect(held, `the entrance held at ${gap}ms while the panel opened`).toBe(true);
+    for (let step = 1; step <= RUN_ON; step++) {
+      for (const a of entrance) a.currentTime = gap + ((end - gap) * step) / RUN_ON;
+      await frame();
+    }
+    for (const a of entrance) a.finish();
+    await transitionsEnd(ENTRANCE, "the entrance");
+  }
+  await wait(200);
   dialog.close();
-  await waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull(), { timeout: 3000 });
+  await left(() => document.querySelector('[role="dialog"]'), "the Dialog");
   await wait(100);
   return errors.length - before;
 }
@@ -207,7 +260,6 @@ export const TheTwinRaisesTheLoop: Story = {
   },
 };
 
-const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 const STEPS = 10;
 
 /* The panel's width at STEPS points through its Dialog's entrance, opened
@@ -219,16 +271,7 @@ const STEPS = 10;
    slow runner's reads all came after the entrance. */
 async function widthsThroughTheEntrance(real: Real) {
   dialog.open();
-  /* Headless UI starts the entrance two frames after the Dialog mounts. */
-  const transitions = () => (document.querySelector("#headlessui-portal-root")?.getAnimations({ subtree: true }) ?? []).filter((a) => a instanceof CSSTransition);
-  for (let i = 0; !transitions().length; i++) {
-    if (i > 30) throw new Error("the Dialog's entrance didn't start");
-    await frame();
-  }
-  await frame();
-  const entrance = transitions();
-  for (const a of entrance) a.pause();
-  const end = Math.max(...entrance.map((a) => Number(a.effect!.getComputedTiming().endTime)));
+  const { entrance, end } = await holdTheEntrance();
   await waitFor(() => expect(control("combobox")).not.toBeNull());
   control("combobox")!.focus();
   await real.commands.realPress(["ArrowDown"]);
@@ -254,7 +297,7 @@ async function widthsThroughTheEntrance(real: Real) {
     if (entrance.some((a) => Number(a.currentTime) < end)) inEntrance += 1;
   }
   for (const a of entrance) a.finish();
-  await transitionsEnd("#headlessui-portal-root [data-enter], #headlessui-portal-root [data-transition]", "the entrance");
+  await transitionsEnd(ENTRANCE, "the entrance");
   widths.add(await settledWidth());
   dialog.close();
   await left(() => document.querySelector('[role="dialog"]'), "the Dialog");
@@ -323,9 +366,9 @@ export const ThePanelIsTheControlsWidth: Story = {
 };
 
 /* floating-ui's own loop: at most this many errors an open, entering or not.
-   Measured at most 5 in Chromium and 3 in WebKit, where the painted width on
-   top made 14 to 22. */
-const FLOATING_UI_LOOP = 6;
+   Measured at most 7 in Chromium and 5 in WebKit with the whole entrance run
+   on, where the painted width on top made 20 to 24 while entering. */
+const FLOATING_UI_LOOP = 12;
 
 export const ALongListIsFloatingUisLoop: Story = {
   render: () => <OpensADialog options={ZONES} />,
