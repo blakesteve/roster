@@ -1955,6 +1955,33 @@ button opens no keyboard. Nothing to change in your code.
 the keyboard, so the browser's own pan to the focused field lands, and a long
 dialog scrolls in its own box.
 
+### Disclosure's title
+
+A title shrinks to its row: one that truncates (`truncate` on your text)
+ends inside the button, before the chevron, at any width. Through 5.30.0 the
+title held its full width, so a long one ran under the chevron and pushed it
+past the button.
+
+**A title built from pieces that can't shrink should wrap.** A name and a
+`Badge`, an icon and a word, or a count in a row can't get narrower than
+their content, so in a narrow row they now run under the chevron instead of
+pushing it out. Let the row wrap, and the last piece drops under the first:
+
+```tsx
+<Disclosure
+  title={
+    <div className="flex flex-wrap items-center gap-2">
+      <span>Subscription</span>
+      <Badge size="xs">ACTIVE</Badge>
+    </div>
+  }
+>
+  …
+</Disclosure>
+```
+
+A row that fits is unchanged by `flex-wrap`.
+
 ### ModerationQueue
 
 A queue of things waiting for a decision: submissions to approve, reports to

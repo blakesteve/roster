@@ -100,12 +100,16 @@ export const Slate: Story = {
 
 /**
  * A clean, bordered look. Best used when placed against a solid white or very dark background to establish clear boundaries.
+ *
+ * The title is a name and a Badge, neither of which shrinks, so its row
+ * wraps: in a narrow row the Badge drops under the name instead of running
+ * under the chevron.
  */
 export const Outline: Story = {
   args: {
     variant: "outline",
     title: (
-      <div className="rst:flex rst:items-center rst:gap-2">
+      <div className="rst:flex rst:flex-wrap rst:items-center rst:gap-2">
         <span>Subscription</span>
         <Badge variant="success" size="xs">
           ACTIVE

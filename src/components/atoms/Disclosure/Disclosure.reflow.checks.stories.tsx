@@ -21,11 +21,13 @@ import { MAIN, STILL, apart, at, boxes, engine, r2, restore, twin } from "../../
  * - **Where the title fits nothing moves:** every Disclosure story, at 320 to
  *   1,280px and 100 and 200%, against the twin, every box and every line of
  *   words to 0.05px, wherever the twin's title ends before its chevron and
- *   the chevron is inside the button, with no slack: a title over by a
- *   hundredth of a pixel is one the fix shrinks. Where main's doesn't fit at
- *   100%, this branch's does: Outline's title and Badge at 320px push main's
- *   chevron past the button: by 10.7px on a Mac, and on Linux, as CI reads
- *   it, by under 0.05px.
+ *   the chevron sits in its place inside the button's padding, with no
+ *   slack: a title over by a hundredth of a pixel is one the fix shrinks.
+ *   Where main's doesn't fit at 100%, everything this branch's title shows
+ *   (each box and line of words, cut where a box around it clips) ends
+ *   before its chevron. A title the fix can't shrink, such as a name and a
+ *   Badge in a row that doesn't wrap, runs under the chevron, and that
+ *   fails here on any platform; Outline's row wraps for that reason.
  *
  * Checks, not documentation: hidden from the sidebar and the docs page. Story
  * styling is inline, so none of it ships in roster.css.
@@ -152,7 +154,7 @@ function AllStories() {
 }
 
 /* How far a story's widest title runs past its chevron, or its chevron past
-   its button, in px; 0 or less where every title fits. No slack: layout
+   its place inside the button's padding, in px; 0 or less where every title fits. No slack: layout
    lands on the same 1/64px grid, and a title over by even a hundredth is
    one the fix shrinks, which truncates whatever truncates inside it (a
    Badge's label). */
@@ -160,19 +162,58 @@ const over = (story: Element) =>
   Math.max(
     ...[...story.querySelectorAll("button[aria-expanded]")].map((b) => {
       const title = b.firstElementChild!;
-      const chevron = box(b.lastElementChild!);
+      const chevron = chevronOf(b);
       const range = document.createRange();
       range.selectNodeContents(title);
       const right = Math.max(box(title).r, ...[...range.getClientRects()].map((r) => r.right));
-      return Math.max(right - chevron.l, chevron.r - box(b).r);
+      return Math.max(right - chevron.l, chevron.r - inner(b));
     }),
   );
-/* What the fix holds to, where a title truncates: its box, not its clipped
-   words, ends before the chevron, and the chevron is inside the button. */
+/* Where a button's chevron sits, from layout rather than its drawn box: an
+   open one is turned 180 degrees, and WebKit draws that box half a pixel
+   wider. It follows the title's span, past its margin. */
+const chevronOf = (b: Element) => {
+  const cs = getComputedStyle(b.lastElementChild!);
+  const l = box(b.firstElementChild!).r + parseFloat(cs.marginLeft);
+  return { l, r: l + parseFloat(cs.width) };
+};
+/* A button's content edge on the right, inside its padding and border:
+   where the chevron sits when nothing pushes it. */
+const inner = (b: Element) => {
+  const cs = getComputedStyle(b);
+  return box(b).r - parseFloat(cs.paddingRight) - parseFloat(cs.borderRightWidth);
+};
+/* The right edge of what a title shows: every box and line of words in it,
+   each cut at the nearest box around it that clips (a `truncate`), so a
+   title that truncates is read where it's cut, and one that can't shrink
+   (a Badge) is read where it ends, though its span is narrower. */
+const shownRight = (title: Element) => {
+  const clip = (from: Element | null) => {
+    let r = Infinity;
+    for (let a = from; a && a !== title.parentElement; a = a.parentElement) {
+      if (getComputedStyle(a).overflowX !== "visible") r = Math.min(r, box(a).r);
+    }
+    return r;
+  };
+  let right = box(title).r;
+  for (const el of title.querySelectorAll("*")) {
+    if (el.getBoundingClientRect().width) right = Math.max(right, Math.min(box(el).r, clip(el.parentElement)));
+  }
+  const walk = document.createTreeWalker(title, NodeFilter.SHOW_TEXT);
+  while (walk.nextNode()) {
+    const range = document.createRange();
+    range.selectNodeContents(walk.currentNode);
+    const cut = clip(walk.currentNode.parentElement);
+    for (const r of range.getClientRects()) if (r.width) right = Math.max(right, Math.min(r.right, cut));
+  }
+  return right;
+};
+/* What the fix holds to: everything the title shows ends before the
+   chevron, and the chevron is inside the button. */
 const contained = (story: Element) =>
   [...story.querySelectorAll("button[aria-expanded]")].every((b) => {
-    const chevron = box(b.lastElementChild!);
-    return box(b.firstElementChild!).r <= chevron.l + 0.05 && chevron.r <= box(b).r + 0.05;
+    const chevron = chevronOf(b);
+    return shownRight(b.firstElementChild!) <= chevron.l + 0.05 && chevron.r <= inner(b) + 0.05;
   });
 
 export const WhereTheTitleFitsNothingMoves: Story = {
