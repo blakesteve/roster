@@ -2032,15 +2032,21 @@ What it promises:
   sideways at 320px. Nothing animates as an item leaves. In the meta row, a
   Badge too long for the card ends in an ellipsis inside it; through 5.28.0 it
   set the row's width and ran past the card at 200% text.
-- **A narrow card stacks the buttons.** Below 9.25rem inside the card (a
-  phone at 150% or 200% text), the action bar's and an open step's buttons
-  stack in their order, each the full width inside the card, with 0.75rem a
-  side instead of `lg`'s 2rem, and still 44px tall. An open step's frame
-  becomes a rule above it. Above 9.25rem nothing changes. Through 5.28.0,
-  Decline and Cancel ran past the card at 320px and 200%. The width is set by
-  Cancel and by a decision whose longest word is no longer than "Decline": **a
-  label with a longer word can still run past** the step's frame, or the
-  card, a little above 9.25rem.
+- **The buttons stack where their labels don't fit.** An item's action
+  bar and open step stack their buttons in order, each the full width inside
+  the card, with 0.75rem a side instead of `lg`'s 2rem, and still 44px tall,
+  and an open step's frame becomes a rule above it. They stack below 9.25rem
+  inside the card (a phone at 150% or 200% text), where Cancel and a word as
+  long as "Decline" stop fitting the step's frame, and above it wherever the
+  item's widest word does: a word in any label its steps can show, Cancel
+  included, with a button's padding, inside the frame. A decision that runs
+  at once never sits in the frame, so its label doesn't count. "Report to authorities" stacks
+  below about 10.5rem at 100% text and 10.2rem at 200%. The bar and the step
+  decide together, so opening a decision doesn't restack. Labels keep their
+  words: no label runs past the frame or the card. Through 5.30.0 a label
+  with a longer word than "Decline" crossed the step's frame a little above
+  9.25rem. Above 9.25rem the stacking past "Decline"'s words is measured in
+  script, so a page drawn on the server shows it once it has loaded.
 - **The queue takes the width it's given,** and never sizes itself to its
   items. In a slot that sizes to its content (`w-fit`, an `auto` grid column,
   a flex item that doesn't grow), give it a width.

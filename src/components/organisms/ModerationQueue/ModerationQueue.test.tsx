@@ -79,3 +79,28 @@ describe("ModerationQueue", () => {
     expect(run).toHaveBeenCalledWith(RECIPES[0], { reason: { value: "dup" } });
   });
 });
+
+describe("what an item measures to stack its buttons", () => {
+  /* The probe holds every label the item can show in a step, and Cancel,
+     out of reach of assistive technology. Whether it stacks is read in
+     browsers (ModerationQueue.reflow.checks.stories.tsx). */
+  it("holds the item's step labels and Cancel, and none it hides or runs at once", () => {
+    const run = vi.fn(async () => {});
+    const { container } = render(
+      <Queue
+        actions={[
+          { id: "keep", label: "Keep it up", run },
+          { id: "report", label: "Report to authorities", confirm: { prompt: "Report it?" }, run },
+          /* The twin: an action this item hides isn't measured. */
+          { id: "gone", label: "Never shown", hidden: () => true, run },
+        ]}
+      />,
+    );
+    const probe = container.querySelector<HTMLElement>("[data-queue-probe]")!;
+    expect(probe).toHaveAttribute("aria-hidden", "true");
+    /* Keep it up runs at once, so it never sits in a step's frame. */
+    expect([...probe.querySelectorAll("span")].map((s) => s.textContent)).toEqual(["Cancel", "Report to authorities"]);
+    /* Only the bar's own buttons are buttons. */
+    expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["Keep it up", "Report to authorities"]);
+  });
+});
