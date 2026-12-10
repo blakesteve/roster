@@ -15,14 +15,17 @@ import { MAIN, STILL, apart, at, boxes, engine, r2, restore, twin } from "../../
  *   and 200% text and at 375px and 100%: the title ends before the chevron,
  *   the record shows whole, and nothing scrolls sideways. The twin, `main`'s
  *   title span put back (`MAIN.disclosure`), runs under the chevron or past
- *   the button, and the page scrolls sideways. Which of the two, and by how
- *   much, follows the fonts, so neither is pinned.
+ *   the button, and the page scrolls sideways at one size at least. Which
+ *   of the two, where it scrolls, and by how much follow the fonts, so none
+ *   is pinned.
  * - **Where the title fits nothing moves:** every Disclosure story, at 320 to
  *   1,280px and 100 and 200%, against the twin, every box and every line of
  *   words to 0.05px, wherever the twin's title ends before its chevron and
- *   the chevron is inside the button. Where main's doesn't fit at 100%, this
- *   branch's does: on a Mac, Outline's title and Badge at 320px pushed main's
- *   chevron past the button (not on Linux, whose fonts are narrower there).
+ *   the chevron is inside the button, with no slack: a title over by a
+ *   hundredth of a pixel is one the fix shrinks. Where main's doesn't fit at
+ *   100%, this branch's does: Outline's title and Badge at 320px push main's
+ *   chevron past the button: by 10.7px on a Mac, and on Linux, as CI reads
+ *   it, by under 0.05px.
  *
  * Checks, not documentation: hidden from the sidebar and the docs page. Story
  * styling is inline, so none of it ships in roster.css.
@@ -119,10 +122,13 @@ export const ALongTitleShrinksToItsRow: Story = {
       else await expect(got[key], `${key}: ${log}`).toEqual({ beforeChevron: true, recordInButton: true, truncated: true });
     }
     // The twin: main fails each case, its title under the chevron or its
-    // record past the button (which, follows the fonts), and the page scrolls.
+    // record past the button, and the page scrolls sideways at some size.
+    // Which, and where, follows the fonts: on Linux main's record stays in
+    // its button at 375px and 100%, and the page doesn't scroll there.
+    const scrolls = Object.keys(before).filter((k) => k.endsWith("sideways") && (before[k] as number) > 0);
+    await expect(scrolls.length, log).toBeGreaterThan(0);
     for (const key of Object.keys(before)) {
-      if (key.endsWith("sideways")) await expect(before[key], `${key}: ${log}`).toBeGreaterThan(0);
-      else {
+      if (!key.endsWith("sideways")) {
         const b = before[key] as { beforeChevron: boolean; recordInButton: boolean };
         await expect(b.beforeChevron && b.recordInButton, `${key}: ${log}`).toBe(false);
       }
@@ -145,17 +151,22 @@ function AllStories() {
   );
 }
 
-/* Whether every title in a story ends before its chevron, and the chevron
-   inside its button. */
-const fits = (story: Element) =>
-  [...story.querySelectorAll("button[aria-expanded]")].every((b) => {
-    const title = b.firstElementChild!;
-    const chevron = box(b.lastElementChild!);
-    const range = document.createRange();
-    range.selectNodeContents(title);
-    const right = Math.max(box(title).r, ...[...range.getClientRects()].map((r) => r.right));
-    return right <= chevron.l + 0.05 && chevron.r <= box(b).r + 0.05;
-  });
+/* How far a story's widest title runs past its chevron, or its chevron past
+   its button, in px; 0 or less where every title fits. No slack: layout
+   lands on the same 1/64px grid, and a title over by even a hundredth is
+   one the fix shrinks, which truncates whatever truncates inside it (a
+   Badge's label). */
+const over = (story: Element) =>
+  Math.max(
+    ...[...story.querySelectorAll("button[aria-expanded]")].map((b) => {
+      const title = b.firstElementChild!;
+      const chevron = box(b.lastElementChild!);
+      const range = document.createRange();
+      range.selectNodeContents(title);
+      const right = Math.max(box(title).r, ...[...range.getClientRects()].map((r) => r.right));
+      return Math.max(right - chevron.l, chevron.r - box(b).r);
+    }),
+  );
 /* What the fix holds to, where a title truncates: its box, not its clipped
    words, ends before the chevron, and the chevron is inside the button. */
 const contained = (story: Element) =>
@@ -185,13 +196,17 @@ export const WhereTheTitleFitsNothingMoves: Story = {
         const fixedNow = stories.map((s) => contained(s));
         await was.on();
         stories.forEach((s, i) => {
-          if (!fits(s)) {
-            misfit.push(`${width} ${percent}% ${s.getAttribute("data-story")}`);
-            if (percent === 100 && !fixedNow[i]) unfixed.push(`${width} ${percent}% ${s.getAttribute("data-story")}`);
+          const where = `${width} ${percent}% ${s.getAttribute("data-story")}`;
+          const raw = over(s);
+          const by = r2(raw);
+          if (raw > 0) {
+            misfit.push(`${where} (${raw}px)`);
+            if (percent === 100 && !fixedNow[i]) unfixed.push(where);
             return;
           }
-          read.push(`${width} ${percent}% ${s.getAttribute("data-story")}`);
-          if (apart(now[i], boxes(s)) > 0.05) moved.push(`${width} ${percent}% ${s.getAttribute("data-story")}`);
+          read.push(where);
+          const off = apart(now[i], boxes(s));
+          if (off > 0.05) moved.push(`${where} (moved ${off}px; main's ${by}px over)`);
         });
         await was.off();
       }
