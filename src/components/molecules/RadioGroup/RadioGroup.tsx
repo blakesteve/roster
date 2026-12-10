@@ -49,7 +49,11 @@ export interface RadioGroupProps
    */
   value: string;
   onChange: (value: string) => void;
-  /** The group's name. Becomes the group's accessible name. */
+  /**
+   * The group's name. Becomes the group's accessible name, unless
+   * `aria-labelledby` is given: that names it instead, and `label` still
+   * shows.
+   */
   label?: string;
   /** Supporting text under the options. */
   helperText?: string;
@@ -170,6 +174,7 @@ const RadioGroup = ({
   messageClassName,
   "aria-invalid": ariaInvalid,
   "aria-describedby": ariaDescribedBy,
+  "aria-labelledby": ariaLabelledBy,
   ...props
 }: RadioGroupProps) => {
   useKeyFocus();
@@ -187,9 +192,14 @@ const RadioGroup = ({
       onChange={onChange}
       disabled={disabled}
       /* Headless UI writes the group's `aria-describedby` from the message
-         and wins over a caller's: through this, both (src/internal/described.tsx). */
+         and wins over a caller's: through this, both (src/internal/described.tsx).
+         A caller's `aria-labelledby` names the group in place of `label`, which
+         still shows: an explicit name wins over the visible one, as
+         `aria-labelledby` wins over a `<label>` in HTML. Headless UI would
+         otherwise write over it, with `label`'s id or with nothing. */
       as={DescribedDiv}
       callerDescribedBy={ariaDescribedBy}
+      callerLabelledBy={ariaLabelledBy}
       className={cn(
         "rst:font-ui rst:flex rst:flex-col rst:gap-1.5 rst:min-w-0",
         className,
@@ -300,9 +310,15 @@ const RadioGroup = ({
                 radio's own 44x44 target, down the left. The corners stay
                 inert: full width at the text's height, full height for the
                 first 44px across. */}
+            {/* `wrap-anywhere`: a word too long for the column beside the
+                radio breaks inside the label or the description, rather than
+                running past the group. `min-w-0` already let the column
+                shrink to the row, but not the word in it: at 320px and 200%
+                text, in a padded card, "amounts" ran 3px past. Words that fit
+                break where they did. */}
             <div
               className={cn(
-                "rst:flex rst:min-w-0 rst:flex-col",
+                "rst:flex rst:min-w-0 rst:flex-col rst:wrap-anywhere",
                 /* Down the page the label should take the rest of the row, so
                    the whole row is a hit target. Across, it must not: a
                    stretched label would push the options apart to fill the

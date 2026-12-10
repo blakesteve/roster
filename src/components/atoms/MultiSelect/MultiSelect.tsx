@@ -28,6 +28,7 @@ import {
   usePopupWidth,
 } from "../../../internal/popup";
 import { useKeyFocus } from "../../../internal/key-focus";
+import { useAriaLabelName } from "../../../internal/aria-label-name";
 import { DescribedButton, DescribedDiv } from "../../../internal/described";
 
 export type MultiSelectValue = string | number;
@@ -137,7 +138,12 @@ const MultiSelect = ({
      Headless UI's `invalid` are taken off `props`, which land on the wrapper,
      where they would do nothing, and said on the control. */
   const invalid = isFieldInvalid(hasError, props);
-  const fieldProps = withoutInvalidProps(props);
+  /* `aria-label` is taken off too, as in Select: it names the trigger and the
+     open list, where on the wrapper it named a div with no role. */
+  const { "aria-label": ariaLabel, ...fieldProps } = withoutInvalidProps(props);
+  /* With no `label`, the trigger's name from `aria-label`, then every
+     selection, as a label's is (src/internal/aria-label-name.tsx). */
+  const ariaLabelName = useAriaLabelName(label, ariaLabel);
   const hasSelection = value.length > 0;
 
   /* Mapped over `value` rather than over `options`, so a selected value whose
@@ -197,6 +203,7 @@ const MultiSelect = ({
           {label}
         </Label>
       )}
+      {ariaLabelName.name}
 
       <Listbox value={value} onChange={onChange} disabled={disabled} multiple>
         <div ref={fieldRef} className="rst:relative">
@@ -250,6 +257,7 @@ const MultiSelect = ({
                  text's, not on the wrapper, which has no role, as in Select. */
               as={DescribedButton}
               callerDescribedBy={ariaDescribedBy}
+              {...ariaLabelName.control}
               /* Said, as in Select: with this `as`, Headless UI leaves it out
                  until the element is there. */
               type="button"
@@ -397,7 +405,7 @@ const MultiSelect = ({
             <ListboxOptions
               as={DescribedDiv}
               callerLabelledBy={label ? labelId : undefined}
-              callerLabel={label ? undefined : props["aria-label"]}
+              callerLabel={label ? undefined : ariaLabel}
               anchor={POPUP_ANCHOR}
               style={popupWidthStyle}
               className={cn(

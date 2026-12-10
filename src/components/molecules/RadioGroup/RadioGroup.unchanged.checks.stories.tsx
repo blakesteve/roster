@@ -71,7 +71,11 @@ function Groups() {
 const html = (key: string) =>
   document
     .querySelector(`[data-pin="${key}"]`)!
-    .innerHTML.replace(/-?\d+(\.\d+)?px/g, "#px")
+    .innerHTML
+    /* An option's label column breaks a word too long for it, after 5.30.0;
+       pinned by `RadioGroup.reflow.checks.stories.tsx`. */
+    .replace(/rst:flex-col rst:wrap-anywhere/g, "rst:flex-col")
+    .replace(/-?\d+(\.\d+)?px/g, "#px")
     .replace(/_r_[0-9a-z]+_|[«:]r[0-9a-z]+[»:]/g, "ID");
 
 const PROPS = [

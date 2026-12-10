@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, it, expect, vi } from "vitest";
 import { useState } from "react";
@@ -344,5 +344,37 @@ describe("MultiSelect", () => {
     await user.click(trigger());
     expect(trigger()).toHaveAttribute("aria-expanded", "false");
     expect(onChange).not.toHaveBeenCalled();
+  });
+});
+
+describe("a MultiSelect named by aria-label alone", () => {
+  const sports = [
+    { value: "nfl", label: "NFL" },
+    { value: "nba", label: "NBA" },
+    { value: "mlb", label: "MLB" },
+  ];
+  const triggerOf = (container: HTMLElement) => container.querySelector<HTMLElement>('button[aria-haspopup="listbox"]')!;
+
+  it("names its trigger by the aria-label, then every selection, as a label does", () => {
+    const { container } = render(<MultiSelect aria-label="Sports" options={sports} value={["nfl", "nba"]} onChange={() => {}} />);
+    expect(triggerOf(container)).toBe(screen.getByRole("button", { name: "Sports NFL, NBA" }));
+    expect(container.querySelector("[aria-label]:not(button)")).toBeNull();
+  });
+
+  /* By its wiring, as in Select's test: jsdom reads a labeled trigger as the
+     label alone, so the names are read in browsers (Select.names.checks). */
+  const namedByLabel = (container: HTMLElement) => {
+    const trigger = triggerOf(container);
+    return trigger.getAttribute("aria-labelledby") === `${container.querySelector("label")!.id} ${trigger.id}`;
+  };
+
+  it("is unchanged with a label, which wins over an aria-label", () => {
+    const { container } = render(<MultiSelect label="Sports" options={sports} value={["nfl", "nba"]} onChange={() => {}} />);
+    expect(namedByLabel(container)).toBe(true);
+    cleanup();
+    const both = render(<MultiSelect label="Sports" aria-label="Leagues" options={sports} value={["nfl", "nba"]} onChange={() => {}} />);
+    expect(namedByLabel(both.container)).toBe(true);
+    expect(both.container.textContent).not.toContain("Leagues");
+    expect(both.container.querySelector("[aria-label]:not(button)")).toBeNull();
   });
 });

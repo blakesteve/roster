@@ -163,5 +163,9 @@ export const MAIN = {
      script never marks one, as on `main`. Takes a frame more than the rest
      to land, since the mark moves in the frame after a resize. */
   moderationQueueByLabel: "[data-queue-probe]{display:none}",
+  /* An option's label column with no `wrap-anywhere`. */
+  radioGroup: "[role=radiogroup] .rst\\:wrap-anywhere{overflow-wrap:normal}",
+  /* A Disclosure's title with no `min-w-0`. */
+  disclosure: "button[aria-expanded] > .rst\\:min-w-0.rst\\:flex-1.rst\\:text-left{min-width:auto}",
 };
 export const ALL_MAIN = Object.values(MAIN).join("");

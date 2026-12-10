@@ -90,7 +90,7 @@ function Groups() {
           ))}
         </HeadlessRadioGroup>
       </div>
-      {/* Read, not pinned: RadioGroup is built the same way. */}
+      {/* Read, not pinned here: RadioGroup's own names check pins it. */}
       <div data-case="radio group, label and id">
         <RadioGroup label="Platform" aria-labelledby="names-setup" options={OPTIONS} value="" onChange={noop} />
       </div>

@@ -1140,8 +1140,12 @@ with no label, an `aria-label` you pass. A screen reader opening "Sport" hears
 "Sport", whatever is chosen. Through 5.25.0 the list was named by the button
 that opened it, whose text is the value, so it was announced as "Zone 1".
 
-The button's own name is unchanged: the label, then the value ("Sport Zone 1"),
-or in a `MultiSelect`, the label then every selection.
+The button is named by its field, then its value: "Sport Zone 1", or in a
+`MultiSelect`, "Sports NFL, NBA", the label then every selection. With no
+`label`, an `aria-label` you pass names it the same way. Through 5.30.0 that
+`aria-label` landed on the field's wrapper, which has no role, and the button
+was named by its value alone, "Zone 1". Given both, the `label` names the
+button and the list, and the `aria-label` is unused.
 
 ### Control heights
 
@@ -1678,6 +1682,12 @@ rather than a rewrite.
 />
 ```
 
+**Its name.** `label` names the group, unless you pass `aria-labelledby`: that
+names it instead, and `label` still shows, as in `RadioTileGroup`. Through
+5.30.0 Headless UI wrote over a passed `aria-labelledby`, with `label`'s id or,
+with no `label`, with nothing. A passed `aria-describedby` joins the group's
+own description, after the helper text or error.
+
 `orientation="horizontal"` lays the options out in a wrapping row, for the
 short scannable set that would otherwise spend three rows of a wide form. It
 sets `aria-orientation` to match.
@@ -1944,6 +1954,33 @@ button opens no keyboard. Nothing to change in your code.
 `Dialog` didn't have this, in either layout: nothing in it changes size with
 the keyboard, so the browser's own pan to the focused field lands, and a long
 dialog scrolls in its own box.
+
+### Disclosure's title
+
+A title shrinks to its row: one that truncates (`truncate` on your text)
+ends inside the button, before the chevron, at any width. Through 5.30.0 the
+title held its full width, so a long one ran under the chevron and pushed it
+past the button.
+
+**A title built from pieces that can't shrink should wrap.** A name and a
+`Badge`, an icon and a word, or a count in a row can't get narrower than
+their content, so in a narrow row they now run under the chevron instead of
+pushing it out. Let the row wrap, and the last piece drops under the first:
+
+```tsx
+<Disclosure
+  title={
+    <div className="flex flex-wrap items-center gap-2">
+      <span>Subscription</span>
+      <Badge size="xs">ACTIVE</Badge>
+    </div>
+  }
+>
+  …
+</Disclosure>
+```
+
+A row that fits is unchanged by `flex-wrap`.
 
 ### ModerationQueue
 
@@ -2587,6 +2624,8 @@ import { Menu, MenuButton, MenuItems, MenuItem, MenuSeparator } from "@blakestev
   Breadcrumbs). Each takes a leading `icon`, a `shortcut` to show (display
   only: your app handles the keys; `keyshortcuts` tells assistive technology),
   a `description` line, a trailing `badge`, `destructive` and `disabled`.
+  A link item takes `aria-current` too (`"page"` for the page being shown),
+  which reaches the element, through your `linkComponent` as well.
   `MenuCheckboxItem` is an on/off choice, `MenuRadioGroup` with
   `MenuRadioItem` one of several, `MenuGroup` puts items under an optional
   label, `MenuSeparator` draws a rule, and `MenuSubmenu` opens a menu beside
@@ -2697,6 +2736,16 @@ content of its own:
   empty; return `null` where you want the fallback.
 - **`close` shuts the menu.** Call it from anything in the menu's copy that navigates or
   changes the page under it. The menu also closes on its own when `activePath` changes.
+
+### The current page
+
+`activePath` marks the link to it with `aria-current="page"`, in the bar, the
+menu, and the user menu and its section in the menu, so a screen reader says
+which link is the page you're on rather than only coloring it. Only a link
+whose `path` is `activePath` is marked; with no `activePath`, none. Through
+5.30.0 the color was the only sign. Given a `routerElement`, the attribute
+goes to it as a prop: `next/link` puts it on its anchor, and React Router's
+`NavLink` uses it as the value it sets when its own route matches.
 
 ### Navbar at large text
 

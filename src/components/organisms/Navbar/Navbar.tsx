@@ -676,6 +676,7 @@ const Navbar = ({
                       as={routerElement}
                       href={item.path}
                       to={item.path}
+                      aria-current={isActive ? "page" : undefined}
                       variant="neutral"
                       underline="none"
                       className={cn(
@@ -775,7 +776,13 @@ const Navbar = ({
                       {userMenuItems.length > 0 && (
                         <MenuGroup className="rst:py-1">
                           {userMenuItems.map((item) => (
-                            <MenuItem key={item.path} href={item.path} badge={item.badge} className={USER_MENU_LINK}>
+                            <MenuItem
+                              key={item.path}
+                              href={item.path}
+                              aria-current={activePath === item.path ? "page" : undefined}
+                              badge={item.badge}
+                              className={USER_MENU_LINK}
+                            >
                               {item.label}
                             </MenuItem>
                           ))}
@@ -923,6 +930,7 @@ const Navbar = ({
                             as={routerElement}
                             href={item.path}
                             to={item.path}
+                            aria-current={isActive ? "page" : undefined}
                             onClick={() => close()}
                             variant="neutral"
                             underline="none"
@@ -959,6 +967,7 @@ const Navbar = ({
                                 as={routerElement}
                                 href={item.path}
                                 to={item.path}
+                                aria-current={isActive ? "page" : undefined}
                                 onClick={() => close()}
                                 variant="neutral"
                                 underline="none"
