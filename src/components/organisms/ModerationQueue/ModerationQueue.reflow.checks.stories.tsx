@@ -5,7 +5,7 @@ import { Badge } from "../../atoms/Badge/Badge";
 import { ModerationQueue } from "./ModerationQueue";
 import * as stories from "./ModerationQueue.stories";
 import { realInputOrSkip } from "../../../test/real-input";
-import { ALL_MAIN, MAIN, STILL, apart, at, boxes, engine, frame, past, r2, restore, twin } from "../../../test/reflow";
+import { ALL_MAIN, MAIN, STILL, apart, at, engine, frame, past, r2, restore, twin } from "../../../test/reflow";
 
 /**
  * ModerationQueue in a narrow card at large text: nothing runs past the card's
@@ -25,18 +25,32 @@ import { ALL_MAIN, MAIN, STILL, apart, at, boxes, engine, frame, past, r2, resto
  *   full width and `lg`'s 2.75rem tall; everything in the step is inside the
  *   column too; and the step's frame is a rule above it: a 1px top border,
  *   1rem above the prompt, and no sides, corners or bottom. The twin (the
- *   column no query container): at 320px and 200% the buttons run past the
- *   card's column, and at 150% the step's Decline crosses its frame's edge.
- * - **It switches at 9.25rem:** with the column exactly 9.25rem, at 100% and
- *   200% text, the step keeps its frame, the buttons their own widths and
- *   `lg`'s 2rem a side, and Decline and Cancel fit inside the frame; 1px
- *   narrower, the narrow look.
+ *   column no query container, and no item marked by its labels): at 320px
+ *   and 200% the buttons run past the card's column, and at 150% the step's
+ *   Decline crosses its frame's edge.
+ * - **Decline's switches at 9.25rem,** the floor: with the column exactly
+ *   9.25rem, at 100% and 200% text, the step keeps its frame, the buttons
+ *   their own widths and `lg`'s 2rem a side, and Decline and Cancel fit
+ *   inside the frame; 1px narrower, the narrow look.
+ * - **A longer word stacks the step where it stops fitting:** "Report to
+ *   authorities", "Remove the comment" and "Hold the member", each a step
+ *   open, in a page padded 16px a side as Bragging Rocks' is, at 320, 375,
+ *   426, 448 and 458px, 100% and 200%, left to right and right to left. Every
+ *   button is inside the step's frame, or, stacked, inside the column, full
+ *   width; a stacked step is never framed and a framed step never stacked;
+ *   and an item's bar agrees with its step. Which steps stack, and where,
+ *   follows the fonts, so it isn't pinned. The twin (no item marked by its
+ *   labels): at 200% some step crosses its frame somewhere from 426 to
+ *   458px, where the labels' longest words ("authorities", "comment") stop
+ *   fitting the frame. On a Mac, all three at 426px, "Report to authorities"
+ *   by 30px.
  * - **What fits is unchanged:** every item in every ModerationQueue story and
  *   in these queues, an open step among them, at 320 to 1,280px, 100% and
  *   200%, wherever everything in `main`'s card fits in its column and the
  *   column is at least 9.25rem: every element and every line of words to
- *   0.05px. `main`'s classes go back on all four components at once, since a
- *   queue draws previews too.
+ *   0.05px. None of them is marked by its labels: their longest words are no
+ *   longer than Decline. `main`'s classes go back on all four components at
+ *   once, since a queue draws previews too.
  *
  * Checks, not documentation: hidden from the sidebar and the docs page. Story
  * styling is inline, so none of it ships in roster.css.
@@ -50,8 +64,16 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/* The column's width, in rem, below which the step and the bar stack. */
+/* The column's width, in rem, below which the step and the bar stack
+   whatever their labels: the floor. Above it they stack only where a label's
+   longest word doesn't fit the step's frame. */
 const THRESHOLD = 9.25;
+/* Twins that include the label mark land a frame later. */
+const settle = async () => {
+  await frame();
+  await frame();
+};
+const marked = (el: Element) => !!el.closest("[data-queue-narrow]");
 const rem = () => parseFloat(getComputedStyle(document.documentElement).fontSize);
 
 type Item = { id: string; title: string };
@@ -200,7 +222,7 @@ export const ButtonsStackInANarrowCard: Story = {
   play: async () => {
     const real = realInputOrSkip();
     if (!real) return;
-    const was = twin(MAIN.moderationQueueNarrow);
+    const was = twin(MAIN.moderationQueueNarrow + MAIN.moderationQueueByLabel);
     const wrong: string[] = [];
     let read = 0;
     let base200 = 0;
@@ -230,9 +252,11 @@ export const ButtonsStackInANarrowCard: Story = {
         if (look !== `1px 0px 0px 0px ${r}px 0px 0px 0px 0px 0px`) wrong.push(`${where} step drawn as ${look}`);
         if (width === 320 && dir === "ltr") {
           await was.on();
+          await settle();
           if (percent === 200) base200 = Math.max(...[...buttons(step()), ...buttons(bar())].map((b) => past(column, b).by));
           else base150 = Math.max(...buttons(step()).map((b) => past(step(), b, true).by));
           await was.off();
+          await settle();
         }
       }
     } finally {
@@ -302,6 +326,154 @@ export const SwitchesAtTheThreshold: Story = {
   },
 };
 
+/* Bragging Rocks' longest step labels, in its own pairings: a published
+   find's Report to authorities, and a report's Remove the comment and Hold
+   the member. Each queue's third item stays closed, so its bar can be read
+   beside the steps. In a page padded 16px a side, in pixels, as the app's
+   main is. */
+const LONG: Record<string, { id: string; label: string; tone: "danger" | "neutral" }[]> = {
+  find: [
+    { id: "keep", label: "Keep it up", tone: "neutral" },
+    { id: "report", label: "Report to authorities", tone: "danger" },
+  ],
+  report: [
+    { id: "remove", label: "Remove the comment", tone: "danger" },
+    { id: "hold", label: "Hold the member", tone: "danger" },
+  ],
+};
+const OPEN: Record<string, string[]> = { find: ["report"], report: ["remove", "hold"] };
+const THREE: Item[] = [
+  { id: "a", title: "A rock by the creek" },
+  { id: "b", title: "The skipping stone" },
+  { id: "c", title: "Agate, polished" },
+];
+function LongLabels() {
+  return (
+    <div style={{ padding: "0 16px" }} data-long="">
+      <style>{STILL}</style>
+      {Object.entries(LONG).map(([queue, actions]) => (
+        <div key={queue} data-long-queue={queue}>
+          <ModerationQueue<Item>
+            label={queue}
+            items={THREE}
+            getKey={(i) => i.id}
+            itemLabel={(i) => i.title}
+            renderContent={() => null}
+            actions={actions.map((a) => ({ ...a, done: "Done", confirm: { prompt: "Are you sure?" }, run: async () => {} }))}
+          />
+        </div>
+      ))}
+    </div>
+  );
+}
+async function openLong() {
+  await waitFor(() => expect(document.querySelectorAll("[data-long] [data-queue-action]").length).toBe(12));
+  for (const [queue, ids] of Object.entries(OPEN)) {
+    ids.forEach((id, i) => {
+      const item = ["a", "b"][i];
+      document.querySelector<HTMLElement>(`[data-long-queue="${queue}"] [data-queue-item="${item}"] [data-queue-action="${id}"]`)!.click();
+    });
+  }
+  await waitFor(() => expect(document.querySelectorAll("[data-long] [data-queue-step]").length).toBe(3));
+}
+/* Each open step's label, its step and its column. */
+const longSteps = () =>
+  [...document.querySelectorAll<HTMLElement>("[data-long] [data-queue-step]")].map((step) => ({
+    label: step.querySelector("[data-queue-submit]")!.textContent!,
+    step,
+    column: step.parentElement!,
+  }));
+
+export const ALongerWordStacksTheStep: Story = {
+  render: () => <LongLabels />,
+  play: async () => {
+    const real = realInputOrSkip();
+    if (!real) return;
+    const was = twin(MAIN.moderationQueueByLabel);
+    const wrong: string[] = [];
+    const seen: string[] = [];
+    const before: string[] = [];
+    let read = 0;
+    try {
+      await openLong();
+      for (const width of [320, 375, 426, 448, 458]) {
+        for (const percent of [100, 200]) {
+          for (const dir of ["ltr", "rtl"] as const) {
+            await at(real, width, percent, dir);
+            await settle();
+            const r = rem();
+            for (const { label, step, column } of longSteps()) {
+              read += 1;
+              const where = `${width} ${percent}% ${dir} ${label}`;
+              const w = column.getBoundingClientRect().width;
+              const framed = getComputedStyle(step).borderInlineStartWidth !== "0px";
+              const all = buttons(step);
+              const full = all.filter((b) => Math.abs(b.getBoundingClientRect().width - w) <= 0.05).length;
+              const pads = new Set(all.map((b) => getComputedStyle(b).paddingInlineStart));
+              seen.push(`${where}: ${framed ? "framed" : "stacked"} in ${r2(w / r)}rem`);
+              if (framed) {
+                const p = Math.max(...all.map((b) => past(step, b, true).by));
+                if (p > 0.05) wrong.push(`${where}: ${p}px past the frame`);
+                if (full !== 0 || !pads.has(`${2 * r}px`) || pads.size !== 1) wrong.push(`${where}: framed but stacked, ${full} of ${all.length} full width in ${r2(w)}px, padding ${[...pads].join(" ")}`);
+              } else {
+                if (frameOf(step) !== `1px 0px 0px 0px ${r}px 0px 0px 0px 0px 0px`) wrong.push(`${where}: stacked in ${frameOf(step)}`);
+                if (full !== all.length || !pads.has(`${0.75 * r}px`) || pads.size !== 1) wrong.push(`${where}: unframed but not stacked, ${full} of ${all.length} full width in ${r2(w)}px, padding ${[...pads].join(" ")}`);
+              }
+              const p = past(column, step);
+              if (p.by > 0.05) wrong.push(`${where}: ${p.by}px past the column, ${p.what}`);
+              /* The closed item's bar in the same queue agrees with the step. */
+              const queue = step.closest("[data-long-queue]")!;
+              const bar = queue.querySelector('[data-queue-item="c"] [role="group"]')!;
+              /* By the padding: a wide label wraps and fills its row unstacked. */
+              const barStacked = buttons(bar).every((b) => getComputedStyle(b).paddingInlineStart === `${0.75 * r}px`);
+              if (barStacked === framed) wrong.push(`${where}: the bar is ${barStacked ? "stacked" : "not stacked"} beside a ${framed ? "framed" : "stacked"} step`);
+            }
+            if (dir === "ltr" && percent === 200 && width >= 426) {
+              await was.on();
+              await settle();
+              for (const { label, step } of longSteps()) {
+                const p = Math.max(...buttons(step).map((b) => past(step, b, true).by));
+                if (p > 0.05) before.push(`${width} ${label}: ${p}px`);
+              }
+              await was.off();
+              await settle();
+            }
+          }
+        }
+      }
+    } finally {
+      was.remove();
+      await restore(real);
+    }
+    const log = `MODERATION QUEUE LONG ${engine()} ${read} steps read; ${seen.join("; ")}; ${wrong.length} wrong: ${wrong.join("; ")}; main's past the frame at 200%: ${before.join("; ")}`;
+    console.info(log);
+    await expect(read, log).toBe(5 * 2 * 2 * 3);
+    await expect(wrong, log).toEqual([]);
+    // The twin: main crosses a frame somewhere in the band. Which label and
+    // where follow the fonts, so neither is pinned.
+    await expect(before.length, log).toBeGreaterThan(0);
+  },
+};
+
+/* An item's boxes, as `boxes` reads them, less the probe's: the twin
+   that stands for main takes the probe out of the page. */
+const itemBoxes = (a: Element) => {
+  const o = a.getBoundingClientRect();
+  const rel = (r: DOMRect) => [r.left - o.left, r.right - o.left, r.top - o.top, r.bottom - o.top].map(r2);
+  const outside = (n: Node) => !(n instanceof Element ? n : n.parentElement)!.closest("[data-queue-probe]");
+  const elements = [a, ...a.querySelectorAll("*")].filter(outside).map((el) => [...el.getClientRects()].map(rel));
+  const words: number[][][] = [];
+  const walk = document.createTreeWalker(a, NodeFilter.SHOW_TEXT);
+  while (walk.nextNode()) {
+    const n = walk.currentNode;
+    if (!n.textContent?.trim() || !outside(n)) continue;
+    const range = document.createRange();
+    range.selectNodeContents(n);
+    words.push([...range.getClientRects()].filter((r) => r.width).map(rel));
+  }
+  return { elements, words };
+};
+
 const composed = Object.entries(composeStories(stories));
 export const WhatFitsIsUnchanged: Story = {
   render: () => (
@@ -324,6 +496,7 @@ export const WhatFitsIsUnchanged: Story = {
     let wide = 0;
     let items = 0;
     let below = 0;
+    let byLabel = 0;
     try {
       await waitFor(() => expect(document.querySelectorAll("[data-queue-item]").length).toBeGreaterThan(6));
       await openDecline();
@@ -336,10 +509,13 @@ export const WhatFitsIsUnchanged: Story = {
           await at(real, width, percent);
           const all = [...document.querySelectorAll("[data-queue-item]")];
           items = all.length;
+          const now = all.map((a) => ({ marked: marked(a.querySelector(".rst\\:\\@container")!), boxes: itemBoxes(a) }));
           await was.on();
+          await settle();
           const fits = all.map((a) => past(a.firstElementChild!, a.firstElementChild!, true).by <= 0.05);
-          const before = all.map((a, i) => (fits[i] ? boxes(a) : null));
+          const before = all.map((a, i) => (fits[i] ? itemBoxes(a) : null));
           await was.off();
+          await settle();
           all.forEach((a, i) => {
             if (!before[i]) return;
             /* Below the threshold the narrow look is the change. */
@@ -347,9 +523,11 @@ export const WhatFitsIsUnchanged: Story = {
               below += 1;
               return;
             }
+            /* Above it, an item marked by its labels would be: none is. */
+            if (now[i].marked) byLabel += 1;
             read += 1;
             if (width === 1280 && percent === 100) wide += 1;
-            const off = apart(boxes(a), before[i]);
+            const off = apart(now[i].boxes, before[i]);
             const name = a.closest("[data-story]")?.getAttribute("data-story") ?? (a.closest("[data-deciding]") ? "deciding" : "queue");
             if (off > 0.05) moved.push(`${width} ${percent}% ${name} ${a.getAttribute("data-queue-item")}: ${off}px`);
           });
@@ -359,8 +537,9 @@ export const WhatFitsIsUnchanged: Story = {
       was.remove();
       await restore(real);
     }
-    console.info(`MODERATION QUEUE UNCHANGED ${engine()} ${composed.length} stories, ${items} items; ${read} of ${items * 8} readings fit in main's at or above ${THRESHOLD}rem, ${below} more fit below it; ${moved.length} moved: ${moved.join("; ")}`);
+    console.info(`MODERATION QUEUE UNCHANGED ${engine()} ${composed.length} stories, ${items} items; ${read} of ${items * 8} readings fit in main's at or above ${THRESHOLD}rem, ${below} more fit below it; ${byLabel} marked by their labels; ${moved.length} moved: ${moved.join("; ")}`);
     await expect(wide).toBe(items);
+    await expect(byLabel).toBe(0);
     await expect(moved).toEqual([]);
   },
 };
