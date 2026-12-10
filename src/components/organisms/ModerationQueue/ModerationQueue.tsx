@@ -168,16 +168,59 @@ const TONE: Record<QueueTone, Pick<ButtonProps, "colorScheme" | "variant">> = {
   neutral: { colorScheme: "neutral", variant: "outline" },
 };
 
-/* Below 9.25rem of card column, where a phone at large text puts it, the
-   step's and the action bar's buttons stack, each the column's full width,
-   with 0.75rem a side in place of `lg`'s 2rem. Their height stays `lg`'s.
-   9.25rem is where Cancel, and a one-word decision as long as "Decline",
-   stop fitting the step's frame, at 100% and 200% text in Chromium and
-   WebKit. The step and the bar share it, so pressing a decision keeps its
-   buttons where they were. A label with a longer word can still run past
-   a column a little wider. The column (the item's, inside the Card) is the
-   query container. */
-const NARROW_BUTTON = "rst:@max-[9.25rem]:w-full rst:@max-[9.25rem]:px-3";
+/* Where an item's labels don't fit the step's frame, the step's and the
+   action bar's buttons stack, each the column's full width, with 0.75rem a
+   side in place of `lg`'s 2rem. Their height stays `lg`'s.
+
+   Two switches, either of which stacks them. Below 9.25rem of card column, by
+   the column's query (the item's column, inside the Card, is the query
+   container): where Cancel, and a one-word decision as long as "Decline",
+   stop fitting, so it holds before script runs. And wherever the longest
+   word the item's steps can show, in a button inside the frame, is wider
+   than the column allows (`data-queue-narrow`, set by `stackWhenTheyDontFit`): a label such
+   as "Report to authorities" stops fitting a little above 9.25rem. The step
+   and the bar share the decision, so pressing a decision keeps its buttons
+   where they were. */
+const NARROW_BUTTON =
+  "rst:@max-[9.25rem]:w-full rst:@max-[9.25rem]:px-3 rst:in-data-[queue-narrow]:w-full rst:in-data-[queue-narrow]:px-3";
+
+/**
+ * Marks an item's column `data-queue-narrow` while its widest label doesn't
+ * fit the step's frame.
+ *
+ * What a step needs across is set by one word: a Button keeps its longest
+ * word on a line (`min-w-fit`), and the row wraps before it crosses. So the
+ * least column is that word, the button's 2rem a side, and the frame's 1rem
+ * and border a side. No CSS query can compare a width to its content's, so
+ * the probe beside the item draws every label the item can show in a step,
+ * Cancel among them, in that box at its least width, and the column
+ * is measured against it. Both are watched, so a font that loads late, a
+ * text size, a new label or a narrower card all decide again. The mark
+ * changes neither width, so it can't undo itself.
+ */
+function stackWhenTheyDontFit(column: HTMLDivElement | null) {
+  if (!column || typeof ResizeObserver === "undefined") return;
+  const probe = column.querySelector<HTMLElement>(":scope > [data-queue-probe] > *");
+  if (!probe) return;
+  const narrow = () => probe.getBoundingClientRect().width - column.getBoundingClientRect().width > 0.01;
+  /* Marked at once when the column arrives, before it's painted. After a
+     resize, only if the decision changed, and in the next frame: the mark
+     changes the column's height, and marking while its size is being
+     reported would resize what's observed (as Tabs' strip does it). */
+  column.toggleAttribute("data-queue-narrow", narrow());
+  let frame = 0;
+  const watch = new ResizeObserver(() => {
+    if (narrow() === column.hasAttribute("data-queue-narrow")) return;
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(() => column.toggleAttribute("data-queue-narrow", narrow()));
+  });
+  watch.observe(column);
+  watch.observe(probe);
+  return () => {
+    cancelAnimationFrame(frame);
+    watch.disconnect();
+  };
+}
 
 const KIT: QueueActionKit<unknown> = { edit: editAction };
 
@@ -692,11 +735,17 @@ function ModerationQueue<T>({
             cancel(s.key);
           }
         }}
-        /* Below the column's 9.25rem the frame becomes a rule above the
-           step: its top border, still 1rem above the prompt, and no sides,
-           corners or bottom, so the fields and buttons get the column's full
-           width and the decision still reads as starting there. */
-        className="rst:flex rst:flex-col rst:gap-3 rst:rounded-lg rst:border rst:border-[var(--roster-card-border)] rst:p-4 rst:focus-visible:outline-hidden rst:focus-visible:ring-2 rst:focus-visible:ring-ring rst:@max-[9.25rem]:rounded-none rst:@max-[9.25rem]:border-x-0 rst:@max-[9.25rem]:border-b-0 rst:@max-[9.25rem]:px-0 rst:@max-[9.25rem]:pb-0"
+        /* Where the buttons stack (`NARROW_BUTTON`), the frame becomes a rule
+           above the step: its top border, still 1rem above the prompt, and no
+           sides, corners or bottom, so the fields and buttons get the
+           column's full width and the decision still reads as starting
+           there. The same two switches as the buttons', so a stacked step is
+           never framed and a framed step never stacked. */
+        className={cn(
+          "rst:flex rst:flex-col rst:gap-3 rst:rounded-lg rst:border rst:border-[var(--roster-card-border)] rst:p-4 rst:focus-visible:outline-hidden rst:focus-visible:ring-2 rst:focus-visible:ring-ring",
+          "rst:@max-[9.25rem]:rounded-none rst:@max-[9.25rem]:border-x-0 rst:@max-[9.25rem]:border-b-0 rst:@max-[9.25rem]:px-0 rst:@max-[9.25rem]:pb-0",
+          "rst:in-data-[queue-narrow]:rounded-none rst:in-data-[queue-narrow]:border-x-0 rst:in-data-[queue-narrow]:border-b-0 rst:in-data-[queue-narrow]:px-0 rst:in-data-[queue-narrow]:pb-0",
+        )}
       >
         <p id={promptId} className="rst:text-sm rst:font-medium rst:text-[var(--roster-control-text)]">
           {prompt}
@@ -733,6 +782,34 @@ function ModerationQueue<T>({
               {action.label}
             </QueueButton>
           ))}
+      </div>
+    );
+  };
+
+  /* What the item's widest button needs across, for `stackWhenTheyDontFit`:
+     every label the item's inline steps can show, Cancel among them, each
+     with a button's padding, inside the step's frame, at its least width. A
+     decision that runs at once never sits in the frame, and outside it the
+     column always holds a word longer than Decline's, so its label isn't
+     measured. Hidden, clipped to nothing, and out of the column's flow. */
+  const probe = (item: T) => {
+    const labels = new Set<string | undefined>([l.cancel]);
+    for (const action of actions) {
+      if (action.hidden?.(item)) continue;
+      const edit = editOf(action);
+      if (edit) {
+        if (!edit.edit.surface) labels.add(edit.edit.submitLabel);
+      } else if (action.confirm || action.reason) labels.add(action.label);
+    }
+    return (
+      <div aria-hidden="true" data-queue-probe="" className="rst:invisible rst:absolute rst:size-0 rst:overflow-hidden">
+        <div className="rst:w-min rst:border rst:p-4 rst:font-ui rst:text-sm rst:font-medium">
+          {[...labels].filter(Boolean).map((label) => (
+            <span key={label} className="rst:block rst:px-8">
+              {label}
+            </span>
+          ))}
+        </div>
       </div>
     );
   };
@@ -824,7 +901,10 @@ function ModerationQueue<T>({
                         width, as it does in block flow already; in a slot
                         that sizes the queue to its content, the queue needs a
                         width of its own. */}
-                    <div className={cn("rst:@container rst:flex rst:flex-col", density === "compact" ? "rst:gap-3" : "rst:gap-4")}>
+                    <div
+                      ref={stackWhenTheyDontFit}
+                      className={cn("rst:@container rst:flex rst:flex-col", density === "compact" ? "rst:gap-3" : "rst:gap-4")}
+                    >
                       <div className="rst:flex rst:flex-wrap rst:items-baseline rst:gap-x-3 rst:gap-y-1">
                         <ItemHeading id={hid} className="rst:text-base rst:font-semibold">
                           {itemLabel(item)}
@@ -849,6 +929,7 @@ function ModerationQueue<T>({
                         </Alert>
                       )}
                       {s && !s.surface ? inlineStep(s, index) : actionBar(item, key)}
+                      {probe(item)}
                     </div>
                   </Card>
                 </article>

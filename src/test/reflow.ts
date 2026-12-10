@@ -159,6 +159,10 @@ export const MAIN = {
   /* The item's column no query container, so the narrow step and bar never
      apply: the frame, `lg`'s padding, and buttons at their own widths. */
   moderationQueueNarrow: "[data-queue-item] .rst\\:\\@container{container-type:normal}",
+  /* No item marked narrow by its labels: with no probe to measure, the
+     script never marks one, as on `main`. Takes a frame more than the rest
+     to land, since the mark moves in the frame after a resize. */
+  moderationQueueByLabel: "[data-queue-probe]{display:none}",
   /* An option's label column with no `wrap-anywhere`. */
   radioGroup: "[role=radiogroup] .rst\\:wrap-anywhere{overflow-wrap:normal}",
   /* A Disclosure's title with no `min-w-0`. */
