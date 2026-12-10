@@ -13,9 +13,10 @@ import { MAIN, STILL, apart, at, boxes, engine, past, restore, twin } from "../.
  *
  * - **Nothing past the column,** at 320 and 375px, 100 and 200%, right to
  *   left too, down the page and across. The twin, `main`'s classes put back
- *   (`MAIN.radioGroup`), runs past at 320px and 200%: "amounts" in "Steps or
- *   amounts are missing", 3px past a 160px column, wider than the 104px
- *   beside the radio.
+ *   (`MAIN.radioGroup`), runs past at 320px and 200%: a word in "Steps or
+ *   amounts are missing" past a 160px column, wider than the 104px beside
+ *   the radio. By how much follows the fonts (3px on a Mac, 5.4 on Linux),
+ *   so it isn't pinned.
  * - **Where it fits nothing moves:** at 320 to 1,280px, 100 and 200%, wherever
  *   the twin fits, every box and every line of words, to 0.05px.
  * - **A word too long for the whole column breaks** rather than running past.
@@ -108,13 +109,15 @@ export const NothingRunsPastTheColumn: Story = {
       was.remove();
       await restore(real);
     }
-    console.info(`RADIOGROUP PAST ${engine()} ${read} read; main's at 320 and 200%: ${before.join("; ")}`);
-    await expect(read).toBe(5 * IDS.length);
-    await expect(now).toEqual([]);
-    // The twin: main's "amounts" runs past the column, down the page and across.
-    await expect(before.find((b) => b.startsWith("reasons vertical:"))).toMatch(/^reasons vertical: [2-4]\.\d+px, words "Steps or amounts/);
-    await expect(before.find((b) => b.startsWith("reasons horizontal:"))).toBeDefined();
-    await expect(before.find((b) => b.startsWith("word vertical:"))).toBeDefined();
+    const log = `RADIOGROUP PAST ${engine()} ${read} read; now: ${now.join("; ")}; main's at 320 and 200%: ${before.join("; ")}`;
+    console.info(log);
+    await expect(read, log).toBe(5 * IDS.length);
+    await expect(now, log).toEqual([]);
+    // The twin: main runs past the column, down the page and across; by how
+    // much isn't pinned.
+    await expect(before.find((b) => b.startsWith("reasons vertical:")), log).toBeDefined();
+    await expect(before.find((b) => b.startsWith("reasons horizontal:")), log).toBeDefined();
+    await expect(before.find((b) => b.startsWith("word vertical:")), log).toBeDefined();
   },
 };
 

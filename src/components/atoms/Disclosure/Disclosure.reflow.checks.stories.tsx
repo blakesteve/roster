@@ -14,14 +14,15 @@ import { MAIN, STILL, apart, at, boxes, engine, r2, restore, twin } from "../../
  * - **A long unbroken name with `truncate`,** and a record after it, at 320px
  *   and 200% text and at 375px and 100%: the title ends before the chevron,
  *   the record shows whole, and nothing scrolls sideways. The twin, `main`'s
- *   title span put back (`MAIN.disclosure`), runs under the chevron and past
- *   the button.
+ *   title span put back (`MAIN.disclosure`), runs under the chevron or past
+ *   the button, and the page scrolls sideways. Which of the two, and by how
+ *   much, follows the fonts, so neither is pinned.
  * - **Where the title fits nothing moves:** every Disclosure story, at 320 to
  *   1,280px and 100 and 200%, against the twin, every box and every line of
  *   words to 0.05px, wherever the twin's title ends before its chevron and
- *   the chevron is inside the button. At 100% that's every story at every
- *   width but one: Outline's title and Badge, at 320px, pushed main's chevron
- *   past the button, and now shrink.
+ *   the chevron is inside the button. Where main's doesn't fit at 100%, this
+ *   branch's does: on a Mac, Outline's title and Badge at 320px pushed main's
+ *   chevron past the button (not on Linux, whose fonts are narrower there).
  *
  * Checks, not documentation: hidden from the sidebar and the docs page. Story
  * styling is inline, so none of it ships in roster.css.
@@ -111,15 +112,20 @@ export const ALongTitleShrinksToItsRow: Story = {
       was.remove();
       await restore(real);
     }
-    console.info(`DISCLOSURE TITLE ${engine()} ${JSON.stringify(got)} main's: ${JSON.stringify(before)}`);
+    const log = `DISCLOSURE TITLE ${engine()} ${JSON.stringify(got)} main's: ${JSON.stringify(before)}`;
+    console.info(log);
     for (const key of Object.keys(got)) {
-      if (key.endsWith("sideways")) await expect(got[key]).toBe(0);
-      else await expect(got[key]).toEqual({ beforeChevron: true, recordInButton: true, truncated: true });
+      if (key.endsWith("sideways")) await expect(got[key], `${key}: ${log}`).toBe(0);
+      else await expect(got[key], `${key}: ${log}`).toEqual({ beforeChevron: true, recordInButton: true, truncated: true });
     }
-    // The twin: main's title runs under the chevron, its record past the button, and the page scrolls.
+    // The twin: main fails each case, its title under the chevron or its
+    // record past the button (which, follows the fonts), and the page scrolls.
     for (const key of Object.keys(before)) {
-      if (key.endsWith("sideways")) await expect(before[key]).toBeGreaterThan(0);
-      else await expect(before[key]).toMatchObject({ beforeChevron: false, recordInButton: false });
+      if (key.endsWith("sideways")) await expect(before[key], `${key}: ${log}`).toBeGreaterThan(0);
+      else {
+        const b = before[key] as { beforeChevron: boolean; recordInButton: boolean };
+        await expect(b.beforeChevron && b.recordInButton, `${key}: ${log}`).toBe(false);
+      }
     }
   },
 };
@@ -150,6 +156,13 @@ const fits = (story: Element) =>
     const right = Math.max(box(title).r, ...[...range.getClientRects()].map((r) => r.right));
     return right <= chevron.l + 0.05 && chevron.r <= box(b).r + 0.05;
   });
+/* What the fix holds to, where a title truncates: its box, not its clipped
+   words, ends before the chevron, and the chevron is inside the button. */
+const contained = (story: Element) =>
+  [...story.querySelectorAll("button[aria-expanded]")].every((b) => {
+    const chevron = box(b.lastElementChild!);
+    return box(b.firstElementChild!).r <= chevron.l + 0.05 && chevron.r <= box(b).r + 0.05;
+  });
 
 export const WhereTheTitleFitsNothingMoves: Story = {
   render: () => <AllStories />,
@@ -160,6 +173,8 @@ export const WhereTheTitleFitsNothingMoves: Story = {
     const moved: string[] = [];
     const read: string[] = [];
     const misfit: string[] = [];
+    /* main's misfits at 100% that this branch doesn't contain either. */
+    const unfixed: string[] = [];
     try {
       const sizes: [number, number][] = [320, 375, 414, 640, 768, 1280].map((w) => [w, 100]);
       sizes.push([320, 200], [375, 200], [640, 200], [1280, 200]);
@@ -167,10 +182,12 @@ export const WhereTheTitleFitsNothingMoves: Story = {
         await at(real, width, percent);
         const stories = [...document.querySelectorAll("[data-story]")];
         const now = stories.map((s) => boxes(s));
+        const fixedNow = stories.map((s) => contained(s));
         await was.on();
         stories.forEach((s, i) => {
           if (!fits(s)) {
             misfit.push(`${width} ${percent}% ${s.getAttribute("data-story")}`);
+            if (percent === 100 && !fixedNow[i]) unfixed.push(`${width} ${percent}% ${s.getAttribute("data-story")}`);
             return;
           }
           read.push(`${width} ${percent}% ${s.getAttribute("data-story")}`);
@@ -182,12 +199,12 @@ export const WhereTheTitleFitsNothingMoves: Story = {
       was.remove();
       await restore(real);
     }
-    console.info(
-      `DISCLOSURE UNCHANGED ${engine()} ${read.length} read, ${moved.length} moved: ${moved.join(", ")}; main's titles that don't fit: ${misfit.join(", ")}`,
-    );
-    // Every story's titles fit main's at 100% at every width but one: Outline's
-    // title and its Badge, at 320px, pushed main's chevron past the button.
-    await expect(misfit.filter((m) => m.includes(" 100% "))).toEqual(["320 100% Outline"]);
-    await expect(moved).toEqual([]);
+    const log = `DISCLOSURE UNCHANGED ${engine()} ${read.length} read, ${moved.length} moved: ${moved.join(", ")}; main's titles that don't fit: ${misfit.join(", ")}; of those at 100%, not contained now: ${unfixed.join(", ")}`;
+    console.info(log);
+    // Wherever main's titles don't fit at 100% (on a Mac, Outline at 320px;
+    // which, follows the fonts), this branch's title ends before its chevron
+    // and the chevron stays inside the button.
+    await expect(unfixed, log).toEqual([]);
+    await expect(moved, log).toEqual([]);
   },
 };
