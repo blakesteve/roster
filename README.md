@@ -1964,8 +1964,8 @@ past the button.
 
 **A title built from pieces that can't shrink should wrap.** A name and a
 `Badge`, an icon and a word, or a count in a row can't get narrower than
-their content, so in a narrow row they now run under the chevron instead of
-pushing it out. Let the row wrap, and the last piece drops under the first:
+their content, so in a narrow row they run under the chevron, since 5.31.0,
+instead of pushing it out. Let the row wrap, and the last piece drops under the first:
 
 ```tsx
 <Disclosure
