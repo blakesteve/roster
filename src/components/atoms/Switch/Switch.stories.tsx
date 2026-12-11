@@ -21,6 +21,8 @@ The **Switch** component is used to toggle a single setting on or off **immediat
 
 **On a narrow screen or at large text,** the label wraps at its spaces beside the track. When its longest word can't sit beside the track, the track drops under the words, at the start, rather than the word breaking or the row running past its edge. Where the row fits, nothing about it changes.
 
+**Off has an edge.** The off track is drawn in \`--roster-control-border\`, the edge every field draws, so an off switch on a light surface reads as a control (5.99:1 on white) rather than a faint shape. On is its fill to the edge, as it always was.
+
 **UX Best Practices:**
 * **Use a Switch** for "Activation" (e.g., Airplane Mode, Dark Mode). The action should take effect immediately.
 * **Use a Checkbox** for "Selection" (e.g., Picking 3 items from a list). The action usually requires a "Save" or "Submit" button.
