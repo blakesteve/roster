@@ -202,6 +202,21 @@ describe("Switch Component", () => {
     });
   });
 
+  /* The off track's fill alone is 1.26:1 on white. Its edge is what clears
+     1.4.11, so it can't quietly go back to transparent. Measured in the
+     browser by `Switch.checks.stories.tsx`. */
+  describe("the off track's edge", () => {
+    it.each(["primary", "success", "danger", "neutral"] as const)(
+      "takes the control border while off, and lets the fill show while on, in %s",
+      (variant) => {
+        render(<Switch checked={false} onChange={vi.fn()} ariaLabel="Toggle" variant={variant} />);
+        const track = screen.getByRole("switch");
+        expect(track).toHaveClass("rst:border-[var(--roster-control-border)]", "rst:data-[checked]:border-transparent");
+        expect(track).not.toHaveClass("rst:border-transparent");
+      },
+    );
+  });
+
   it("wires the description as the switch's accessible description", () => {
     render(
       <Switch checked={false} onChange={vi.fn()} label="Airplane Mode" description="Turns off every radio." />,
