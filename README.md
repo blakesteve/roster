@@ -1,4 +1,8 @@
-# @blakesteve/roster ✦
+<p align="center">
+  <img src="https://raw.githubusercontent.com/blakesteve/roster/main/docs/assets/roster-logo.png" alt="Roster" height="112">
+</p>
+
+# @blakesteve/roster
 
 A production-grade atomic component library built with **React 19**, **TypeScript**, **Tailwind CSS v4**, and **Vite**.
 

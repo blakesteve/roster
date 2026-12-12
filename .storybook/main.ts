@@ -11,6 +11,10 @@ const config: StorybookConfig = {
     "@storybook/addon-a11y",
     "@storybook/addon-docs"
   ],
-  "framework": "@storybook/react-vite"
+  "framework": "@storybook/react-vite",
+  /* The logo, and the favicon Storybook finds there by name: `favicon.ico`,
+     the mark at 16, 32 and 48px. Served by Storybook only: they live outside
+     `src`, and the package ships `dist` alone. */
+  "staticDirs": ["../docs/assets"],
 };
 export default config;
