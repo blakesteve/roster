@@ -990,7 +990,7 @@ supply for itself on an arbitrary surface. Their fills, text and placeholders,
 and all of `slate` and `ghost`, stay opinionated: each names a concrete
 surface, and a token that meant something different in each would not be a
 token. `Checkbox` reads the border too, for its unchecked box, and since
-5.32.0 `Switch` reads it for its off track's 2px edge. The fill alone was 1.26:1
+5.31.1 `Switch` reads it for its off track's 2px edge. The fill alone was 1.26:1
 on white, with a white thumb 1.26:1 on it; the edge is 5.99:1 there, and 6.01 on
 a gray-800 surface in dark. Checked, the edge goes transparent and the track is
 its fill to the edge, as before. Nothing moves: the border was always in the
