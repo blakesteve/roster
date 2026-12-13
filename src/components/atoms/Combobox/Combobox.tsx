@@ -30,13 +30,14 @@ import {
 } from "../../../internal/popup";
 import { withLabels } from "../../../lib/labels";
 import { useKeyFocus } from "../../../internal/key-focus";
-import { DescribedInput } from "../../../internal/described";
+import { DescribedDiv, DescribedInput } from "../../../internal/described";
 
 /** Combobox's own words, each replaceable through `labels`. */
 export interface ComboboxLabels {
   /**
-   * The toggle's name, given the field's `label` (undefined when it has
-   * none): "Show options for Time zone", or "Show options".
+   * The toggle's name, given the field's name: its `label`, or with none an
+   * `aria-label` passed to Combobox (undefined when it has neither): "Show
+   * options for Time zone", or "Show options".
    */
   showOptions: (label: string | undefined) => string;
 }
@@ -61,6 +62,11 @@ export interface ComboboxProps
   onChange: (value: string | number | null) => void;
   placeholder?: string;
   disabled?: boolean;
+  /**
+   * The field's visible name. With none, pass `aria-label`: it names the
+   * input, and the toggle as "Show options for" it. A passed
+   * `aria-labelledby` names the input over either.
+   */
   label?: string;
   helperText?: string;
   errorMessage?: string;
@@ -134,7 +140,13 @@ const Combobox = ({
      Headless UI's `invalid` are taken off `props`, which land on the wrapper,
      where they would do nothing, and said on the control. */
   const invalid = isFieldInvalid(hasError, props);
-  const fieldProps = withoutInvalidProps(props);
+  /* `aria-label` and `aria-labelledby` are taken off too: they name the
+     input, and the toggle after it, where on the wrapper they named a div
+     with no role and left the input to its placeholder. A caller's
+     `aria-labelledby` wins over `label`, as it does over a `<label>` in HTML;
+     `aria-label` names it only where there's no `label`. */
+  const { "aria-label": ariaLabel, "aria-labelledby": ariaLabelledBy, ...fieldProps } = withoutInvalidProps(props);
+  const name = label ?? ariaLabel;
   const filtered = filter(options, query);
   const selected = options.find((o) => o.value === value) ?? null;
 
@@ -162,6 +174,8 @@ const Combobox = ({
             as={DescribedInput}
             ref={measurePopupWidth}
             callerDescribedBy={ariaDescribedBy}
+            callerLabelledBy={ariaLabelledBy}
+            callerLabel={label ? undefined : ariaLabel}
             aria-invalid={invalid || undefined}
             /* `pr-9` AFTER `inputClassName`, unlike every other escape hatch
                in the library. It is structural rather than decorative: it is
@@ -205,7 +219,7 @@ const Combobox = ({
             /* Named, so a screen reader meeting it doesn't hear a bare
                "button": it had no name and no way to give it one. Headless UI
                keeps it out of the tab order and says whether it's open. */
-            aria-label={l.showOptions(label)}
+            aria-label={l.showOptions(name)}
             className={cn(
               "rst:absolute rst:inset-y-0 rst:right-0 rst:flex rst:w-11 rst:cursor-pointer rst:items-center rst:justify-end",
               size === "sm" ? "rst:pr-2.5" : "rst:pr-3",
@@ -235,6 +249,12 @@ const Combobox = ({
             afterLeave={() => setQuery("")}
           >
             <ComboboxOptions
+              /* Named by the field, as Select's list is: with no `label`,
+                 Headless UI names it by the toggle, "Show options for Time
+                 zone", where the field's name is "Time zone". */
+              as={DescribedDiv}
+              callerLabelledBy={ariaLabelledBy}
+              callerLabel={label ? undefined : ariaLabel}
               anchor={POPUP_ANCHOR}
               /* Not modal. Headless UI's default makes the rest of the page
                  inert while the list is open, the field's own label with it,

@@ -70,7 +70,11 @@ export interface SheetProps {
    * 768px the sheet is always full width.
    */
   maxWidth?: number | string;
-  /** What receives focus on open. Defaults to the close button. */
+  /**
+   * What receives focus on open. Defaults to the close button. Only on open:
+   * a sheet that becomes the top one again, a sheet it opened having closed,
+   * leaves focus where it is if that's inside the sheet.
+   */
   initialFocus?: React.RefObject<HTMLElement | null>;
   /**
    * Where focus goes on close, over whatever opened the sheet, when nothing
@@ -220,10 +224,18 @@ function yieldedWidth(
     style.boxSizing === "border-box"
       ? parseFloat(style.borderTopWidth) + parseFloat(style.borderBottomWidth) + parseFloat(style.paddingTop) + parseFloat(style.paddingBottom)
       : 0;
-  /* The row is as tall as its tallest item: the title column, or the close
-     button and actions beside it. So beside a one-line title the
-     description adds less than its own height. */
-  const others = Math.max(0, ...[...row.children].filter((el) => el !== column).map(tall));
+  /* The title's line is as tall as its tallest item: the title column, or
+     the close button and actions beside it. So beside a one-line title the
+     description adds less than its own height. With actions, the column sits
+     in a wrapping row of its own inside this one, and actions that dropped
+     under it are below the line, not beside it. */
+  const line = column.parentElement && column.parentElement !== row ? column.parentElement : row;
+  const top = column.getBoundingClientRect().top;
+  const beside = [
+    ...[...line.children].filter((el) => el !== column && Math.abs(el.getBoundingClientRect().top - top) < 1),
+    ...(line === row ? [] : [...row.children].filter((el) => el !== line)),
+  ];
+  const others = Math.max(0, ...beside.map(tall));
   const withIt = tall(column) + (moved ? tall(text) + parseFloat(getComputedStyle(text).marginTop) : 0);
   const header = tall(zone) - Math.max(tall(column), others) + Math.max(withIt, others);
   const rest = content.scrollHeight - (moved ? tall(moved) : 0);
@@ -347,6 +359,33 @@ const Sheet = ({
     titleRef.current?.focus();
     if (contentRef.current) contentRef.current.scrollTop = 0;
   }, [signature, contentKey, open, busy]);
+
+  /* ── Becoming top again ───────────────────────────────────────────────────
+     Headless UI runs a dialog's initial focus whenever it becomes the top
+     dialog, not only when it opens: a sheet opened from this one closes, and
+     this one is top again. Handed a target, it moves focus there unless focus
+     is already on it; handed none, it leaves focus that's already inside.
+     Through 5.31.1 this always handed it one (Close, by default), so a sheet
+     whose leave was turned around by the one it opened closing took focus
+     back to Close from wherever the app had put it inside (the opener of the
+     second sheet, given back in its `onAfterClose`).
+
+     So the target is read when Headless UI asks for it. Focus already inside
+     the panel means the sheet had it and still does: there's no target, and
+     Headless UI keeps it. Focus anywhere else means the sheet is taking focus,
+     as on a fresh open, which always starts outside it: `initialFocus`, or
+     Close. */
+  const firstFocus = React.useMemo<React.RefObject<HTMLElement | null>>(
+    () => ({
+      get current() {
+        const active = document.activeElement;
+        if (active && panelRef.current?.contains(active)) return null;
+        return initialFocus?.current ?? closeRef.current;
+      },
+      set current(_: HTMLElement | null) {},
+    }),
+    [initialFocus],
+  );
 
   /* ── Touch devices ────────────────────────────────────────────────────────
      Headless UI skips `initialFocus` on a coarse pointer and focuses the dialog
@@ -620,6 +659,39 @@ const Sheet = ({
     ...(keyboard?.inset && { paddingBottom: 0 }),
   } as React.CSSProperties;
 
+  /* pt-2 plus text-lg's own 28px line puts the first line's middle at 22px,
+     level with the 44px close button's.
+
+     Its basis is its longest word, and it grows into whatever the row has
+     left. So beside actions, a title whose longest word doesn't fit sends the
+     actions under it rather than running its words out over them, as it did
+     through 5.31.1. A word too long for the whole row, a name or a link,
+     breaks inside itself rather than running past the panel; `break-word`,
+     not `anywhere`, so it still counts at its full length when the row decides
+     whether the actions fit. Where everything fits, the column is as wide as
+     it was. */
+  const titleColumn = (
+    <div ref={columnRef} className="rst:min-w-0 rst:grow rst:basis-[min-content] rst:pt-2 rst:wrap-break-word">
+      <DialogTitle
+        as="h2"
+        id={titleId}
+        ref={titleRef}
+        tabIndex={-1}
+        className={cn(
+          "rst:text-lg rst:font-semibold rst:text-inherit rst:focus:outline-hidden",
+          hideTitle && "rst:sr-only",
+        )}
+      >
+        {title}
+      </DialogTitle>
+      {description && !isMoved && (
+        <Description as="p" ref={descriptionRef} className={DESCRIPTION}>
+          {description}
+        </Description>
+      )}
+    </div>
+  );
+
   return (
     <>
       <span ref={scopeRef} hidden />
@@ -641,7 +713,7 @@ const Sheet = ({
         open={open}
         as="div"
         onClose={onClose}
-        initialFocus={initialFocus ?? closeRef}
+        initialFocus={firstFocus}
         className={cn(
           "rst:font-ui rst:fixed rst:inset-0 rst:z-50 rst:focus:outline-hidden",
           inDarkScope && "dark",
@@ -720,33 +792,28 @@ const Sheet = ({
                   <span className="rst:h-1 rst:w-10 rst:rounded-full rst:bg-current rst:opacity-30" />
                 </div>
                 <div ref={rowRef} className="rst:-mt-3 rst:flex rst:items-start rst:gap-2 rst:px-5 rst:pb-4">
-                  {/* pt-2 plus text-lg's own 28px line puts the first line's
-                      middle at 22px, level with the 44px close button's. */}
-                  <div ref={columnRef} className="rst:min-w-0 rst:flex-1 rst:pt-2">
-                    <DialogTitle
-                      as="h2"
-                      id={titleId}
-                      ref={titleRef}
-                      tabIndex={-1}
-                      className={cn(
-                        "rst:text-lg rst:font-semibold rst:text-inherit rst:focus:outline-hidden",
-                        hideTitle && "rst:sr-only",
-                      )}
-                    >
-                      {title}
-                    </DialogTitle>
-                    {description && !isMoved && (
-                      <Description as="p" ref={descriptionRef} className={DESCRIPTION}>
-                        {description}
-                      </Description>
-                    )}
-                  </div>
-                  {actions && (
-                    /* 44px tall like the close button, so actions of any
-                       height center on the same line as it. */
-                    <div className="rst:flex rst:h-11 rst:shrink-0 rst:items-center rst:gap-1">
-                      {actions}
+                  {/* With actions, the title's column and the actions share a
+                      row that wraps. They break when the title's longest word
+                      and the actions don't fit beside the close button
+                      together: the actions drop under the title, and the
+                      close button stays at the end of the first line.
+                      Through 5.31.1 they couldn't break, and at 320px and
+                      200% text a "Save changes" took the title's room and
+                      pushed the close button 34px off the screen. Where they
+                      fit, every box is where it was. */}
+                  {actions ? (
+                    <div className="rst:flex rst:min-w-0 rst:flex-1 rst:flex-wrap rst:items-start rst:gap-2">
+                      {titleColumn}
+                      {/* 44px tall like the close button, so actions of any
+                          height center on the same line as it. No wider than
+                          the row, and wrapping: actions that don't fit on one
+                          line take two, rather than running past the panel. */}
+                      <div className="rst:flex rst:min-h-11 rst:max-w-full rst:shrink-0 rst:flex-wrap rst:items-center rst:gap-1">
+                        {actions}
+                      </div>
                     </div>
+                  ) : (
+                    titleColumn
                   )}
                   <button
                     ref={closeRef}

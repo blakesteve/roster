@@ -280,3 +280,60 @@ export const WhatFitsIsUnchangedSecondHalf: Story = {
   render: () => <OneStory />,
   play: () => unchanged(composed.slice(half).map(([n]) => n)),
 };
+
+/**
+ * A title of ordinary words keeps the close button on the screen at 320px and
+ * 200% text, in Chromium and WebKit: the dialog an app's Edit panel opens,
+ * with its long description, at `lg`. Each of the title's words is wider than
+ * the title's column there, and through 5.28.0 the column couldn't shrink
+ * below its longest word, so the row pushed the close button 8px off a 320px
+ * screen, and the panel cut most of it off. 5.29.0 gave the column `min-w-0`
+ * and `wrap-anywhere`; this pins the screen, not only the panel. The twin is
+ * 5.28.0's column (`MAIN.dialog`): off the screen.
+ */
+export const AnOrdinaryTitleKeepsTheCloseButtonOnTheScreen: Story = {
+  render: () => (
+    <Dialog
+      isOpen
+      onClose={() => {}}
+      size="lg"
+      title="Write the rewrite yourself"
+      description="This is what the game page shows in place of the original description. It's saved as you write it, and no automatic rewrite replaces it."
+    >
+      <style>{STILL}</style>
+      <p>Body</p>
+    </Dialog>
+  ),
+  play: async () => {
+    const real = realInputOrSkip();
+    if (!real) return;
+    await opened();
+    const was = twin(MAIN.dialog);
+    const off = () => {
+      const c = close().getBoundingClientRect();
+      return Math.round(Math.max(0, c.right - window.innerWidth, -c.left) * 100) / 100;
+    };
+    const now: string[] = [];
+    let before = 0;
+    try {
+      for (const [width, percent, dir] of [[320, 100, "ltr"], [320, 200, "ltr"], [375, 200, "ltr"], [320, 200, "rtl"]] as const) {
+        await at(real, width, percent, dir);
+        const o = off();
+        const p = past(panel());
+        if (o > 0.05 || p.by > 0.05) now.push(`${width} ${percent}% ${dir}: close ${o}px off the screen; ${p.by}px past the panel, ${p.what}`);
+        if (width === 320 && percent === 200 && dir === "ltr") {
+          await was.on();
+          before = off();
+          await was.off();
+        }
+      }
+    } finally {
+      was.remove();
+      await restore(real);
+    }
+    const log = `${engine()} now: ${now.join("; ") || "none"}; 5.28.0's column at 320px and 200%: close ${before}px off the screen`;
+    console.info(`DIALOG ON SCREEN ${log}`);
+    await expect(now, log).toEqual([]);
+    await expect(before > 0, log).toBe(true);
+  },
+};
