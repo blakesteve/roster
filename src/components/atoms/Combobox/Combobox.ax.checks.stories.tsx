@@ -153,3 +153,54 @@ export const TheTogglesNameIsReplaceable: Story = {
     await expect(read.undefined[1]).toBe('button "Show options for Time zone"');
   },
 };
+
+/**
+ * Given only `aria-label`, it names the input and the toggle, open and
+ * closed, and the wrapper doesn't carry it. Through 5.31.1 it landed on the
+ * wrapper, a div with no role: the input fell back to its placeholder,
+ * "Search...", and the toggle said "Show options". Given a `label` too, the
+ * label names both, as before. A caller's `aria-labelledby` names the input
+ * over the label. The open list takes the field's name, as Select's does,
+ * where with no label it took the toggle's.
+ */
+export const AnAriaLabelAloneNamesTheInputAndToggle: Story = {
+  render: () => (
+    <div style={{ display: "grid", gap: 16, width: 320 }}>
+      <div data-case="aria">
+        <Combobox aria-label="Time zone" options={OPTIONS} value={null} onChange={noop} />
+      </div>
+      <div data-case="both">
+        <Combobox label="Time zone" aria-label="Unused" options={OPTIONS} value={null} onChange={noop} />
+      </div>
+      <div data-case="labelledby">
+        <span id="combobox-ax-zone">Home zone</span>
+        <Combobox label="Time zone" aria-labelledby="combobox-ax-zone" options={OPTIONS} value={null} onChange={noop} />
+      </div>
+    </div>
+  ),
+  play: async () => {
+    const real = realInputOrSkip();
+    if (!real) return;
+    const closed = await names(real, ["aria", "both", "labelledby"]);
+    await open(real, "aria");
+    const opened = await names(real, ["aria"]);
+    const [list] = await real.commands.axStates(['[role="listbox"]']);
+    await close(real);
+    await open(real, "labelledby");
+    const [listByIds] = await real.commands.axStates(['[role="listbox"]']);
+    await close(real);
+    const wrapper = document.querySelector('[data-case="aria"] > div')!;
+    const log = JSON.stringify({ closed, opened, list: `${list.role} "${list.name}"`, listByIds: `${listByIds.role} "${listByIds.name}"`, wrapper: wrapper.getAttribute("aria-label") });
+    console.info(`COMBOBOX ARIA-LABEL ${log}`);
+    await expect(closed.aria, log).toEqual(['combobox "Time zone"', 'button "Show options for Time zone"']);
+    await expect(opened.aria, log).toEqual(['combobox "Time zone"', 'button "Show options for Time zone"']);
+    /* The open list by the field's name, as Select's is. */
+    await expect(`${list.role} "${list.name}"`, log).toBe('listbox "Time zone"');
+    await expect(wrapper.getAttribute("aria-label"), log).toBeNull();
+    /* A label still names both; the aria-label goes unused. */
+    await expect(closed.both, log).toEqual(['combobox "Time zone"', 'button "Show options for Time zone"']);
+    /* A caller's aria-labelledby names the input over the label. */
+    await expect(closed.labelledby[0], log).toBe('combobox "Home zone"');
+    await expect(`${listByIds.role} "${listByIds.name}"`, log).toBe('listbox "Home zone"');
+  },
+};

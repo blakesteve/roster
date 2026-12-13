@@ -1158,6 +1158,13 @@ The button is named by its field, then its value: "Sport Zone 1", or in a
 was named by its value alone, "Zone 1". Given both, the `label` names the
 button and the list, and the `aria-label` is unused.
 
+`Combobox` does the same. Given no `label`, an `aria-label` you pass
+names the input, its open list and its toggle, which says "Show options
+for Time zone". Through 5.31.1 that `aria-label` landed on the wrapper, so the
+input was named by its placeholder, "Search...", and the toggle said "Show
+options". A passed `aria-labelledby` names the input and the list over a
+`label`, as it does over a `<label>` in HTML.
+
 ### Control heights
 
 `Button`, `Input` and `Select` share one size scale, so they line up when set
@@ -1965,6 +1972,23 @@ button opens no keyboard. Nothing to change in your code.
 `Dialog` didn't have this, in either layout: nothing in it changes size with
 the keyboard, so the browser's own pan to the focused field lands, and a long
 dialog scrolls in its own box.
+
+**A sheet's close button stays on the screen.** When the title's longest word
+and the header's `actions` can't sit beside the close button together, the
+actions drop under the title, and actions too wide for one line take two. A
+word too long for the whole row breaks inside itself. Through 5.31.1 they
+couldn't move: at 320px and 200% text, a "Save changes" took the title's room
+and pushed the close button 64px off the screen, and a long title ran its words
+out over the actions or past the panel. Where everything fits, nothing moves.
+Nothing to change in your code.
+
+**A sheet keeps focus where you put it when it's top again.** A sheet opened
+from another one can close while that one is still leaving: the second's
+close opens the first again and turns its leave around. Through 5.31.1 the
+first sheet, top again, moved focus to its Close (or your `initialFocus`)
+from wherever you had put it, such as the button that opened the second sheet
+in its `onAfterClose`. Now focus already inside a sheet stays there. A sheet
+that opens fresh still focuses Close, or your `initialFocus`, as before.
 
 ### Disclosure's title
 

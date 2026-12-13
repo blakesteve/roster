@@ -256,6 +256,37 @@ describe("Combobox", () => {
       render(<Combobox label="Time zone" options={options} value={null} onChange={() => {}} labels={{ showOptions: undefined }} />);
       expect(screen.getByRole("button", { name: "Show options for Time zone" })).toBeInTheDocument();
     });
+
+    it("says what it opens from an aria-label, with no label", () => {
+      render(<Combobox aria-label="Time zone" options={options} value={null} onChange={() => {}} />);
+      expect(screen.getByRole("button", { name: "Show options for Time zone" })).toBeInTheDocument();
+    });
+  });
+
+  /* Through 5.31.1 an aria-label landed on the wrapper, a div with no role,
+     and the input was named by its placeholder. */
+  describe("an aria-label with no label", () => {
+    it("names the input, and the wrapper doesn't carry it", () => {
+      const { container } = render(<Combobox aria-label="Time zone" options={options} value={null} onChange={() => {}} />);
+      expect(screen.getByRole("combobox", { name: "Time zone" })).toBeInTheDocument();
+      expect(container.querySelector("[aria-label='Time zone']")).toBe(screen.getByRole("combobox"));
+    });
+
+    it("is unused beside a label, which still names the input", () => {
+      render(<Combobox label="Time zone" aria-label="Unused" options={options} value={null} onChange={() => {}} />);
+      expect(screen.getByRole("combobox", { name: "Time zone" })).toBeInTheDocument();
+      expect(screen.queryByLabelText("Unused")).toBeNull();
+    });
+
+    it("gives way to a caller's aria-labelledby", () => {
+      render(
+        <>
+          <span id="zone-name">Home zone</span>
+          <Combobox label="Time zone" aria-labelledby="zone-name" options={options} value={null} onChange={() => {}} />
+        </>,
+      );
+      expect(screen.getByRole("combobox", { name: "Home zone" })).toBeInTheDocument();
+    });
   });
 
   it("opens a panel identical to Select's, class for class", async () => {
