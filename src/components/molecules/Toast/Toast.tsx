@@ -10,6 +10,8 @@ import {
 } from "@fortawesome/free-solid-svg-icons";
 import { cn } from "../../../lib/utils";
 import { toastVariants } from "./toast-variants";
+import { Button } from "../../atoms/Button/Button";
+import type { ToastAction } from "./toast-api";
 
 export interface ToastProps
   extends
@@ -25,7 +27,21 @@ export interface ToastProps
   onDismiss?: () => void;
   /** Accessible name for the dismiss control. */
   dismissLabel?: string;
+  /**
+   * One button after the message, such as Undo. Here it only calls
+   * `onClick`; `Toaster` is what runs it once and dismisses the toast.
+   */
+  action?: ToastAction;
 }
+
+/* The action wears the toast's own ink: label and border in its text color,
+   and a hover of that color at 10%. Outline neutral's gray was measured on
+   every tone and fill: its label was 1.35:1 on a solid neutral fill, and its
+   border under 3:1 against every soft toast. The toast's text is already
+   held to 4.5:1 against its fill, so the label and border inherit that.
+   Toast.action.checks.stories.tsx measures all 24. */
+const ON_TOAST =
+  "rst:border-current rst:text-current rst:hover:bg-current/10 rst:dark:border-current rst:dark:text-current rst:dark:hover:bg-current/10";
 
 /* The same icon per scheme as `Alert`. Two components saying "this failed"
    with different icons is a worse inconsistency than either choice is a
@@ -40,7 +56,7 @@ const ICONS = {
 } as const;
 
 /**
- * The body of a toast: icon, message, optional dismiss.
+ * The body of a toast: icon, message, an optional action, optional dismiss.
  *
  * Presentational and controlled. It does not queue, position or time itself —
  * `Toaster` does that, and this stays renderable on its own so it can be
@@ -62,6 +78,7 @@ const Toast = React.forwardRef<HTMLDivElement, ToastProps>(
       icon,
       onDismiss,
       dismissLabel = "Dismiss",
+      action,
       children,
       ...props
     },
@@ -85,7 +102,33 @@ const Toast = React.forwardRef<HTMLDivElement, ToastProps>(
 
       <div className="rst:flex rst:min-w-0 rst:flex-col rst:gap-0.5">
         {title && <p className="rst:font-semibold">{title}</p>}
-        <div className="rst:min-w-0 rst:break-words">{children}</div>
+        {action ? (
+          /* The message and the button share a row that wraps, so where the
+             two don't fit side by side the button drops under the message
+             rather than squeezing it. */
+          <div className="rst:flex rst:min-w-0 rst:flex-wrap rst:items-center rst:gap-x-3 rst:gap-y-1">
+            <div className="rst:min-w-0 rst:break-words">{children}</div>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              colorScheme="neutral"
+              onClick={action.onClick}
+              /* 36px drawn, 44px to press: the hit area is 2.75rem tall,
+                 centered, and 4px wider each side, inside the toast's own
+                 padding. Sized rather than inset, because an inset counts
+                 from inside the border and came out at 42. */
+              className={cn(
+                "rst:relative rst:before:absolute rst:before:-inset-x-1 rst:before:top-1/2 rst:before:h-11 rst:before:-translate-y-1/2 rst:before:content-['']",
+                ON_TOAST,
+              )}
+            >
+              {action.label}
+            </Button>
+          </div>
+        ) : (
+          <div className="rst:min-w-0 rst:break-words">{children}</div>
+        )}
       </div>
 
       {onDismiss && (

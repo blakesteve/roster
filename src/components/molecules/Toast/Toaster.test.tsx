@@ -1,7 +1,8 @@
 import { render, screen, act, cleanup } from "@testing-library/react";
-import { describe, it, expect, afterEach } from "vitest";
+import { describe, it, expect, afterEach, vi } from "vitest";
+import { useToasterStore } from "react-hot-toast";
 import { Toaster } from "./Toaster";
-import { toast } from "./toast-api";
+import { toast, ACTION_TOAST_DURATION } from "./toast-api";
 import "@testing-library/jest-dom";
 
 /* react-hot-toast keeps its queue in a module-level store, so a toast fired in
@@ -201,5 +202,87 @@ describe("Toaster", () => {
     await screen.findByText("Saved");
 
     expect(screen.queryByRole("button", { name: "Dismiss" })).not.toBeInTheDocument();
+  });
+
+  describe("an action", () => {
+    /* Each toast's own duration, read from react-hot-toast's store. A toast
+       with none reads the library's default here, not the Toaster's, since
+       this reader passes no options, so only toasts that carry one are read. */
+    function Durations() {
+      const { toasts } = useToasterStore();
+      return <output data-testid="durations">{JSON.stringify(Object.fromEntries(toasts.map((t) => [t.id, t.duration])))}</output>;
+    }
+
+    it("draws a button after the message, read with it", async () => {
+      render(<Toaster />);
+      fire(() => toast.success("Deleted Wildcats.", { action: { label: "Undo", onClick: () => {} } }));
+
+      const button = await screen.findByRole("button", { name: "Undo" });
+      expect(button.closest("[aria-live]")).toHaveTextContent(/Deleted Wildcats\.\s*Undo/);
+    });
+
+    it("runs once and dismisses, then the leaving toast is inert", async () => {
+      const onClick = vi.fn();
+      render(<Toaster />);
+      fire(() => toast.success("Deleted Wildcats.", { action: { label: "Undo", onClick } }));
+      const button = await screen.findByRole("button", { name: "Undo" });
+
+      act(() => {
+        button.click();
+        button.click();
+      });
+      expect(onClick).toHaveBeenCalledTimes(1);
+      expect(button.closest("[aria-live]")).toHaveAttribute("inert");
+    });
+
+    it("stays up and live when onClick returns false", async () => {
+      const onClick = vi.fn(() => false);
+      render(<Toaster />);
+      fire(() => toast.error("Couldn't save.", { action: { label: "Try again", onClick } }));
+      const button = await screen.findByRole("button", { name: "Try again" });
+
+      act(() => button.click());
+      act(() => button.click());
+      expect(onClick).toHaveBeenCalledTimes(2);
+      expect(button.closest("[aria-live]")).not.toHaveAttribute("inert");
+    });
+
+    it("stays up ten seconds by default, and the caller's duration wins", async () => {
+      render(
+        <>
+          <Toaster />
+          <Durations />
+        </>,
+      );
+      fire(() => toast.success("Deleted", { id: "a", action: { label: "Undo", onClick: () => {} } }));
+      fire(() => toast.success("Deleted", { id: "b", duration: 6000, action: { label: "Undo", onClick: () => {} } }));
+      await screen.findAllByText("Deleted");
+
+      expect(ACTION_TOAST_DURATION).toBe(10_000);
+      expect(JSON.parse(screen.getByTestId("durations").textContent!)).toEqual({ a: 10_000, b: 6000 });
+    });
+
+    it("leaves a loading toast with an action untimed", async () => {
+      /* "Uploading..." with Cancel would otherwise go after ten seconds,
+         mid-upload: the bug the per-type durations above were fixing. */
+      render(<Toaster duration={50} />);
+      fire(() => toast.loading("Uploading...", { action: { label: "Cancel", onClick: () => {} } }));
+      await screen.findByText("Uploading...");
+
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 400));
+      });
+      expect(screen.getByRole("button", { name: "Cancel" })).toBeInTheDocument();
+    });
+
+    it("does not let a stale action survive a same-id update", async () => {
+      render(<Toaster />);
+      fire(() => toast.loading("Deleting...", { id: "job", action: { label: "Cancel", onClick: () => {} } }));
+      await screen.findByRole("button", { name: "Cancel" });
+      fire(() => toast.success("Deleted", { id: "job" }));
+
+      await screen.findByText("Deleted");
+      expect(screen.queryByRole("button", { name: "Cancel" })).not.toBeInTheDocument();
+    });
   });
 });

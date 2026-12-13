@@ -1,13 +1,44 @@
+import type * as React from "react";
 import {
   toast as hotToast,
   type Renderable,
   type Toast,
-  type ToastOptions,
+  type ToastOptions as HotToastOptions,
   type ValueOrFunction,
 } from "react-hot-toast";
 
 /** Everything react-hot-toast accepts as a message, including a render fn. */
 type Message = ValueOrFunction<Renderable, Toast>;
+
+/**
+ * One action on a toast, drawn as a Roster `Button` after the message:
+ * `toast.success("Deleted Wildcats.", { action: { label: "Undo", onClick } })`.
+ */
+export interface ToastAction {
+  /** The button's text, and its accessible name. Read with the message. */
+  label: string;
+  /**
+   * Runs once, then the toast is dismissed. Return `false` to keep the toast
+   * up and the button live, for an action that can be tried again.
+   */
+  onClick: (event: React.MouseEvent<HTMLButtonElement>) => unknown;
+}
+
+/** react-hot-toast's options, plus `action`. */
+export interface ToastOptions extends HotToastOptions {
+  /**
+   * A button after the message. A toast with one stays up for
+   * `ACTION_TOAST_DURATION` unless you pass `duration`.
+   */
+  action?: ToastAction;
+}
+
+/**
+ * How long a toast with an action stays up when the call gives no `duration`:
+ * long enough to read the line and reach the button. The queue's four seconds
+ * are gone before a thumb gets there.
+ */
+export const ACTION_TOAST_DURATION = 10_000;
 
 /**
  * The imperative handle: `toast.success("Saved")` from anywhere.
@@ -19,6 +50,9 @@ type Message = ValueOrFunction<Renderable, Toast>;
  * The file is `toast-api.ts` rather than `toast.ts` because `Toast.tsx` sits
  * beside it and the two collide on a case-insensitive filesystem. The export
  * is still `toast`.
+ *
+ * `action` on any helper's options puts one button after the message, such as
+ * Undo; see `ToastAction`.
  *
  * `info` and `warning` are the additions, and they are not cosmetic.
  * react-hot-toast ships `success`, `error`, `loading` and `blank` only, so an
@@ -52,8 +86,9 @@ export const toast = /* @__PURE__ */ Object.assign(
       hotToast(message, tone("info", options)),
     warning: (message: Message, options?: ToastOptions) =>
       hotToast(message, tone("warning", options)),
+    /* Untimed: a loading toast stays until it settles, action or not. */
     loading: (message: Message, options?: ToastOptions) =>
-      hotToast.loading(message, tone(null, options)),
+      hotToast.loading(message, tone(null, options, false)),
     custom: hotToast.custom,
     dismiss: hotToast.dismiss,
     remove: hotToast.remove,
@@ -74,10 +109,21 @@ export const TONE_PREFIX = "rst-toast-tone-";
  * left the info marker in place and the failure rendered blue and was
  * announced politely. Writing the marker unconditionally overwrites it.
  */
-const tone = (name: string | null, options?: ToastOptions): ToastOptions => {
+/* `action` is written on every call for the same reason: react-hot-toast
+   spreads the options onto the toast, which is how `Toaster` reads it back,
+   and an update by id that left it out would keep the old button. */
+const tone = (name: string | null, options?: ToastOptions, timed = true): ToastOptions => {
   const kept = (options?.className ?? "")
     .split(/\s+/)
     .filter((c) => c && !c.startsWith(TONE_PREFIX));
   if (name) kept.push(`${TONE_PREFIX}${name}`);
-  return { ...options, className: kept.join(" ") };
+  const action = options?.action;
+  return {
+    ...options,
+    className: kept.join(" "),
+    action,
+    ...(action && timed && options?.duration === undefined
+      ? { duration: ACTION_TOAST_DURATION }
+      : {}),
+  };
 };

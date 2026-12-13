@@ -14,7 +14,8 @@ export interface RealInput {
       dx: number,
       options?: { steps?: number; holdMs?: number; fx?: number; fy?: number },
     ) => Promise<void>;
-    realClick: (selector: string, at?: { fx?: number; fy?: number }) => Promise<void>;
+    /** `count: 2` double-clicks; `blind` skips the check that the pointer is over it (.storybook/real-input.ts). */
+    realClick: (selector: string, at?: { fx?: number; fy?: number; count?: number; blind?: boolean }) => Promise<void>;
     /** Rests the real mouse on an element, without pressing (.storybook/real-input.ts). */
     realHover: (selector: string, at?: { fx?: number; fy?: number; steps?: number }) => Promise<void>;
     /** Picks files in a file input through the browser's own chooser path (.storybook/real-input.ts). */
