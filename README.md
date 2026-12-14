@@ -1320,7 +1320,7 @@ toast.success("Deleted Wildcats.", {
 });
 ```
 
-It's a small outlined `Button` after the message, 36px drawn and 44px to
+It's a small outlined `Button` after the message, 28px drawn and 44px to
 press, the same in every app. Its label and border are the toast's own text
 color, so it reads on every tone and fill: 4.5:1 or better for the label,
 hovered too, and 3:1 for the border, soft and solid, light and dark. Where the message and the button don't fit on

@@ -263,11 +263,11 @@ export const TheActionRunsOnceAndDismisses: Story = {
     await expect(el.getAttribute("aria-live")).toBe("polite");
     await expect(el.textContent).toMatch(/Deleted Wildcats\.\s*Undo/);
     await expect(await real.commands.realAriaName('[data-check="action"]')).toEqual({ role: "button", name: "Undo" });
-    /* 36px drawn, 44 to press: just inside each edge of the 44 it's the
+    /* 28px drawn, 44 to press: just inside each edge of the 44 it's the
        button, and just outside it isn't. Read once the toast has slid in. */
     await wait(400);
     const b = button.getBoundingClientRect();
-    await expect(Math.round(b.height)).toBe(36);
+    await expect(Math.round(b.height)).toBe(28);
     const cx = b.left + b.width / 2;
     const cy = b.top + b.height / 2;
     for (const dy of [-21.5, 21.5]) {
@@ -331,9 +331,11 @@ function reflow(dark: boolean): Story {
           for (const message of [SHORT, LONG]) {
             toast.remove();
             toast.success(message, { action: { label: "Undo", onClick: () => {} }, duration: Infinity });
-            const button = await markAction("Undo");
+            await waitFor(() => expect(toastOf(message)).not.toBeNull());
             await wait(400);
             const el = toastOf(message)!;
+            const button = [...el.querySelectorAll("button")].find((x) => x.textContent?.trim() === "Undo")!;
+            await expect(button, "the toast's own Undo").toBeDefined();
             const view = `${width}px ${percent}% ${dark ? "dark" : "light"} ${message === SHORT ? "short" : "long"}`;
             const r = el.getBoundingClientRect();
             await expect(document.documentElement.scrollWidth, `${view}: scrolls sideways`).toBeLessThanOrEqual(window.innerWidth);
@@ -343,6 +345,21 @@ function reflow(dark: boolean): Story {
             await expect(out.by, `${view}: ${out.what} past the toast`).toBeLessThanOrEqual(0.5);
             const b = button.getBoundingClientRect();
             await expect(b.bottom, `${view}: the button below the toast`).toBeLessThanOrEqual(r.bottom);
+            /* On the first line: the icon, the dismiss control, and the
+               button where it sits beside the message, centered on the
+               message's first line of words. */
+            const mid = (q: DOMRect) => (q.top + q.bottom) / 2;
+            const words = [...el.querySelectorAll("div")].find((d) => d.childNodes[0]?.nodeType === 3)!;
+            const range = document.createRange();
+            range.selectNodeContents(words.childNodes[0]);
+            const line = range.getClientRects()[0];
+            const on = [["icon", el.querySelector("svg")!], ["dismiss", el.querySelector("button[aria-label]")]] as [string, Element | null][];
+            if (b.top < line.bottom) on.push(["button", button]);
+            for (const [name, part] of on) {
+              if (!part) continue;
+              const off = Math.abs(mid(part.getBoundingClientRect()) - mid(line));
+              await expect(off, `${view}: the ${name} off the first line by ${off.toFixed(2)}px`).toBeLessThanOrEqual(1);
+            }
           }
         }
       } finally {

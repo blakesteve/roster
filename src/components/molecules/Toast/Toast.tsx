@@ -90,7 +90,10 @@ const Toast = React.forwardRef<HTMLDivElement, ToastProps>(
       {...props}
     >
       {icon !== null && (
-        <span aria-hidden="true" className="rst:mt-0.5 rst:shrink-0">
+        /* One line tall, the message's 1.25rem, with the icon centered in
+           it: centered on the first line at any text size. A 2px nudge left
+           it 2.3px low at 100% and 4px at 200%. */
+        <span aria-hidden="true" className="rst:flex rst:h-5 rst:shrink-0 rst:items-center">
           {icon ?? (
             <FontAwesomeIcon
               icon={ICONS[colorScheme ?? "neutral"]}
@@ -106,20 +109,24 @@ const Toast = React.forwardRef<HTMLDivElement, ToastProps>(
           /* The message and the button share a row that wraps, so where the
              two don't fit side by side the button drops under the message
              rather than squeezing it. */
-          <div className="rst:flex rst:min-w-0 rst:flex-wrap rst:items-center rst:gap-x-3 rst:gap-y-1">
+          /* The button is 28px and the message's line 20, so `-my-1` lets it
+             take exactly one line: the message, the icon and the dismiss
+             control stay on the first line whether the button sits beside
+             the message or under it. */
+          <div className="rst:flex rst:min-w-0 rst:flex-wrap rst:items-start rst:gap-x-3 rst:gap-y-2">
             <div className="rst:min-w-0 rst:break-words">{children}</div>
             <Button
               type="button"
-              size="sm"
+              size="xs"
               variant="outline"
               colorScheme="neutral"
               onClick={action.onClick}
-              /* 36px drawn, 44px to press: the hit area is 2.75rem tall,
-                 centered, and 4px wider each side, inside the toast's own
-                 padding. Sized rather than inset, because an inset counts
-                 from inside the border and came out at 42. */
+              /* 28px drawn, 44px to press: the hit area is 2.75rem tall,
+                 centered, and 4px wider each side, inside the toast. Sized
+                 rather than inset, because an inset counts from inside the
+                 border. */
               className={cn(
-                "rst:relative rst:before:absolute rst:before:-inset-x-1 rst:before:top-1/2 rst:before:h-11 rst:before:-translate-y-1/2 rst:before:content-['']",
+                "rst:-my-1 rst:relative rst:before:absolute rst:before:-inset-x-1 rst:before:top-1/2 rst:before:h-11 rst:before:-translate-y-1/2 rst:before:content-['']",
                 ON_TOAST,
               )}
             >
