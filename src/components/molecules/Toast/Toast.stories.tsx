@@ -213,6 +213,96 @@ export const WithTitleAndDismiss: Story = {
   },
 };
 
+const actionToasts = (
+  <div className="rst:flex rst:max-w-md rst:flex-col rst:gap-3">
+    <Toast colorScheme="success" action={{ label: "Undo", onClick: () => {} }} onDismiss={() => {}}>
+      Deleted Wildcats.
+    </Toast>
+    <Toast colorScheme="success" action={{ label: "Undo", onClick: () => {} }} onDismiss={() => {}}>
+      Deleted Sunday Night Wildcats Fantasy League 2026, with its fourteen members and three seasons of picks.
+    </Toast>
+    <Toast colorScheme="error" action={{ label: "Try again", onClick: () => {} }}>
+      Couldn&apos;t save your picks.
+    </Toast>
+  </div>
+);
+
+/**
+ * One action after the message, such as Undo.
+ */
+export const WithAnAction: Story = {
+  args: { children: "placeholder" },
+  render: () => (
+    <div className="rst:flex rst:flex-col rst:gap-6">
+      {actionToasts}
+      <div className="rst:flex rst:flex-wrap rst:gap-2">
+        <Toaster position="bottom-right" />
+        <Button
+          onClick={() =>
+            toast.success("Deleted Wildcats.", {
+              action: { label: "Undo", onClick: () => void toast.success("Wildcats is back.") },
+            })
+          }
+        >
+          Delete with Undo
+        </Button>
+      </div>
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getAllByRole("button", { name: "Undo" })).toHaveLength(2);
+    await expect(canvas.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+  },
+  parameters: {
+    docs: {
+      description: {
+        story:
+          "`action: { label, onClick }` on any `toast` call draws a `Button` after the message: small and outlined in the toast's own text color, 28px drawn and 44px to press. Where the two don't fit on one line, the button drops under the message.\n\nPressing it runs `onClick` once and dismisses the toast. Return `false` from `onClick` to keep the toast up, for an action that can be tried again. A toast with an action stays up ten seconds unless you pass `duration`, and while the pointer is over it or focus is inside it, it doesn't time out.\n\nThe label is read with the message, in the toast's live region. A keyboard user reaches the button by Tab from the end of the page: the queue is the last thing in `<body>`. Once a toast starts leaving, nothing in it takes a press or focus, and focus inside it goes back to where it came from.",
+      },
+    },
+  },
+};
+
+/**
+ * The same, dark.
+ */
+export const WithAnActionDark: Story = {
+  args: { children: "placeholder" },
+  render: () => <div className="dark rst:rounded-xl rst:bg-gray-950 rst:p-6">{actionToasts}</div>,
+};
+
+const solidActions = (
+  <div className="rst:flex rst:max-w-md rst:flex-col rst:gap-3">
+    {(["success", "error", "amber", "info", "primary", "neutral"] as const).map((tone) => (
+      <Toast key={tone} variant="solid" colorScheme={tone} action={{ label: "Undo", onClick: () => {} }}>
+        Deleted Wildcats.
+      </Toast>
+    ))}
+  </div>
+);
+
+/**
+ * The action on every solid tone, light and dark.
+ */
+export const WithAnActionSolid: Story = {
+  args: { children: "placeholder" },
+  render: () => (
+    <div className="rst:flex rst:flex-wrap rst:gap-6">
+      {solidActions}
+      <div className="dark rst:rounded-xl rst:bg-gray-950 rst:p-6">{solidActions}</div>
+    </div>
+  ),
+  parameters: {
+    docs: {
+      description: {
+        story:
+          "The button takes the toast's own text color for its label and border, so it reads on every fill: at least 4.5:1 for the label, hovered too, and 3:1 for the border, on all six tones, soft and solid, light and dark. A neutral gray outline measured 1.35:1 on a solid neutral fill.",
+      },
+    },
+  },
+};
+
 /**
  * A toast is the one piece of chrome a reader cannot look away from.
  */

@@ -1312,6 +1312,38 @@ toast `status` / `polite`, and a polite live region is read when the reader
 next pauses — which for a message that disappears in four seconds can mean
 never.
 
+**A toast can carry one action,** such as Undo:
+
+```tsx
+toast.success("Deleted Wildcats.", {
+  action: { label: "Undo", onClick: () => restore(id) },
+});
+```
+
+It's a small outlined `Button` after the message, 28px drawn and 44px to
+press, the same in every app. Its label and border are the toast's own text
+color, so it reads on every tone and fill: 4.5:1 or better for the label,
+hovered too, and 3:1 for the border, soft and solid, light and dark. Where the message and the button don't fit on
+one line, at 320px and 200% text say, the button drops under the message.
+
+- **Pressing it** runs `onClick` once and dismisses the toast. Return `false`
+  from `onClick` to keep the toast up and the button live, for an action that
+  can be tried again.
+- **It stays up ten seconds** (`ACTION_TOAST_DURATION`) unless you pass
+  `duration`, long enough to read the line and reach the button. A
+  `toast.loading` stays until it settles, as without one. While the pointer is
+  over a toast or focus is inside it, it doesn't time out.
+- **The label is read with the message,** in the toast's live region. A
+  keyboard user reaches the button by Tab from the end of the page, since the
+  queue is the last thing in `<body>`.
+
+**A leaving toast takes no press and no focus.** A dismissed toast stays on
+the page for a second, faded out over the first 200ms. From the moment it
+starts leaving it's `inert`, so a second press on its button, a double click
+or a tap during the fade, lands nowhere. Through 5.32.0 it ran again. If focus
+was inside the toast, it goes back to where it came from, or to the page when
+that's gone or inert.
+
 **The queue renders into `<body>`, not where `Toaster` is placed.** While a
 `Dialog` or `Sheet` is open, every child of `<body>` is `inert` and
 `aria-hidden` except the dialog layer and anything carrying

@@ -104,16 +104,20 @@ export const realDrag: BrowserCommand<
   await mouse.up();
 };
 
-/** A plain click on `selector`, at a fraction of its box (the middle by default). */
-export const realClick: BrowserCommand<[selector: string, at?: { fx?: number; fy?: number }]> = async (
-  context,
-  selector,
-  at = {},
-) => {
+/**
+ * A plain click on `selector`, at a fraction of its box (the middle by
+ * default). `count: 2` is a double click, its two presses back to back.
+ * `blind` presses where `selector` is drawn without first checking the pointer
+ * is over it, for a check that something drawn there takes no press: an
+ * `inert` element never matches `:hover`.
+ */
+export const realClick: BrowserCommand<
+  [selector: string, at?: { fx?: number; fy?: number; count?: number; blind?: boolean }]
+> = async (context, selector, at = {}) => {
   const { x, y } = await centerOf(context, selector, at);
   await context.page.mouse.move(x, y);
-  await assertOver(context, selector, { x, y });
-  await context.page.mouse.click(x, y);
+  if (!at.blind) await assertOver(context, selector, { x, y });
+  await context.page.mouse.click(x, y, { clickCount: at.count ?? 1 });
 };
 
 /**
@@ -250,7 +254,7 @@ declare module "vitest/browser" {
       dx: number,
       options?: { steps?: number; holdMs?: number; fx?: number; fy?: number },
     ) => Promise<void>;
-    realClick: (selector: string, at?: { fx?: number; fy?: number }) => Promise<void>;
+    realClick: (selector: string, at?: { fx?: number; fy?: number; count?: number; blind?: boolean }) => Promise<void>;
     realHover: (selector: string, at?: { fx?: number; fy?: number; steps?: number }) => Promise<void>;
     realSetFiles: (selector: string, files: RealFile[]) => Promise<void>;
     realDropFiles: (selector: string, files: RealFile[]) => Promise<void>;
