@@ -15,7 +15,9 @@ const meta = {
     docs: {
       description: {
         component: [
-          "A label that **does** something: removable, selectable, or both. It is the interactive member of the Badge / Pill / Chip family, and the only one that renders real controls.",
+          "A label that **does** something: an action, a link, removable, selectable, or both of the last two. It is the interactive member of the Badge / Pill / Chip family, and the only one that renders real controls.",
+          "",
+          "**An action or a link** (`onClick` alone, or `href`) is one button or one link, with no pressed state. It wraps a long label onto more lines, left-aligned, with corners of half its one-line height, and takes a hover. At one line it draws exactly as a toggle chip does.",
           "",
           "**Chip, Pill or Badge?** Badge is a compact label *attached to something else* — a count on an avatar, a status on a table row. Pill is *standalone inline chrome* carrying a short phrase. Neither does anything when you click it. Reach for Chip the moment the thing can be dismissed or toggled, and for Pill when it cannot.",
           "",
@@ -40,6 +42,103 @@ type Story = StoryObj<typeof meta>;
 
 export const Playground: Story = {
   args: { children: "Baseball", colorScheme: "neutral" },
+};
+
+const PROMPTS = [
+  "What should I play next?",
+  "Which of this week's releases suit someone who likes slow tactics games?",
+  "Is it worth the full price?",
+];
+
+/**
+ * **An action:** `onClick` alone. Each chip is one `<button type="button">`
+ * with no `aria-pressed`, because it does something rather than being on
+ * or off: a suggested question, a quick reply. A long one wraps in its
+ * column, left-aligned, and its corners stay half its one-line height, so
+ * two lines make a rounded rectangle rather than a lozenge.
+ */
+export const Actions: Story = {
+  args: { children: "placeholder" },
+  render: function Render() {
+    const [asked, setAsked] = useState<string | null>(null);
+    return (
+      <div style={{ width: 240, display: "grid", gap: 16 }}>
+        <div style={{ display: "flex", flexWrap: "wrap", columnGap: 8, rowGap: 16 }}>
+          {PROMPTS.map((prompt) => (
+            <Chip key={prompt} variant="outline" onClick={() => setAsked(prompt)}>
+              {prompt}
+            </Chip>
+          ))}
+        </div>
+        <output style={{ fontSize: 14 }}>{asked ? `Asked: ${asked}` : "Nothing asked yet"}</output>
+      </div>
+    );
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const chip = canvas.getByRole("button", { name: PROMPTS[1] });
+    await expect(chip).not.toHaveAttribute("aria-pressed");
+    await userEvent.click(chip);
+    await expect(canvas.getByText(`Asked: ${PROMPTS[1]}`)).toBeInTheDocument();
+  },
+};
+
+/**
+ * **A link:** `href` draws an `<a>` with the same look, as `Button` does.
+ * `as` takes your router's link, typed from it: `<Chip href="/new" as={NextLink}>`.
+ */
+export const Links: Story = {
+  args: { children: "placeholder" },
+  render: () => (
+    <div style={{ display: "flex", flexWrap: "wrap", columnGap: 8, rowGap: 16 }}>
+      <Chip href="#new" colorScheme="primary">New this week</Chip>
+      <Chip href="#top" colorScheme="primary">Top rated</Chip>
+      <Chip href="#later" colorScheme="primary" leadingIcon={<FontAwesomeIcon icon={faFilter} className="rst:h-3 rst:w-3" />}>
+        Coming later
+      </Chip>
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getAllByRole("link")).toHaveLength(3);
+  },
+};
+
+const SCHEMES = ["primary", "success", "error", "amber", "info", "neutral"] as const;
+
+function ActionGrid() {
+  return (
+    <div style={{ display: "grid", gridTemplateColumns: "repeat(6, max-content)", gap: 12 }}>
+      {(["soft", "outline", "solid"] as const).flatMap((variant) =>
+        SCHEMES.map((scheme) => (
+          <Chip key={`${variant}${scheme}`} variant={variant} colorScheme={scheme} onClick={() => {}}>
+            {variant} {scheme}
+          </Chip>
+        )),
+      )}
+    </div>
+  );
+}
+
+/**
+ * **The hover**, on an action or a link only: point at one. Soft fills a step
+ * darker in light, and from 15% to 28% in dark with the label a step
+ * lighter. Outline takes `Button`'s outline fill. Solid moves a step toward
+ * more contrast with its ink. A toggle and a plain chip keep the look they
+ * have.
+ */
+export const ActionHover: Story = {
+  args: { children: "placeholder" },
+  render: () => <ActionGrid />,
+};
+
+/** The same, on the dark surface. */
+export const ActionHoverDark: Story = {
+  args: { children: "placeholder" },
+  render: () => (
+    <div className="dark rst:rounded-xl rst:bg-gray-950 rst:p-6">
+      <ActionGrid />
+    </div>
+  ),
 };
 
 /**

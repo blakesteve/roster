@@ -8,8 +8,9 @@ import { cva } from "class-variance-authority";
  * phrase: social proof, live state, a filter that reads as a sentence fragment.
  * Neither does anything when you click it.
  *
- * Chip is the interactive one. It is removable, selectable, or both, and it is
- * the only one of the three that is a control rather than decoration. That is
+ * Chip is the interactive one. It is an action, a link, removable, selectable,
+ * or both of the last two, and it is the only one of the three that is a
+ * control rather than decoration. That is
  * also why it is a component and not a `interactive` prop on Badge: it renders
  * real buttons with real names and real focus rings, and bolting that onto a
  * `<span>` would either lie to assistive tech or turn Badge into two
@@ -46,6 +47,13 @@ export const chipVariants = /* @__PURE__ */ cva(
       size: {
         sm: "rst:text-xs rst:px-2.5 rst:py-0.5 rst:gap-1.5",
         md: "rst:text-sm rst:px-3 rst:py-1 rst:gap-2",
+      },
+      /* An action: one button or link that does something, rather than a
+         toggle or a removable label. It wraps and takes a hover; see the
+         compounds below. Everything else about it is the chip's. */
+      action: {
+        true: "rst:items-baseline rst:whitespace-normal rst:wrap-anywhere rst:text-left",
+        false: "",
       },
       disabled: {
         /* `cursor-not-allowed`, not `pointer-events-none`. The library has both
@@ -100,11 +108,53 @@ export const chipVariants = /* @__PURE__ */ cva(
       { variant: "solid", colorScheme: "amber",   className: "rst:bg-amber-500 rst:text-amber-500-ink" },
       { variant: "solid", colorScheme: "info",    className: "rst:bg-info-500 rst:text-info-500-ink" },
       { variant: "solid", colorScheme: "neutral", className: "rst:bg-gray-600 rst:dark:bg-gray-500 rst:text-gray-600-ink rst:dark:text-gray-500-ink" },
+
+      /* An action's corners: half its one-line height, which is half a line
+         plus the padding and the border, so one line draws exactly as
+         `rounded-full` does (15px at `md`, 11px at `sm`) and two lines make a
+         rounded rectangle, not a lozenge. In `lh`, so it follows the text
+         size; a browser without `lh` keeps `rounded-full`. */
+      { action: true, size: "sm", className: "rst:supports-[height:1lh]:rounded-[calc(0.5lh+--spacing(0.5)+var(--roster-border-width,1px))]" },
+      { action: true, size: "md", className: "rst:supports-[height:1lh]:rounded-[calc(0.5lh+--spacing(1)+var(--roster-border-width,1px))]" },
+
+      /* An action's hover, and only an action's: a span does nothing, and a
+         toggle keeps the look it has. Not while disabled, since a disabled
+         chip keeps its pointer events to show the refusal.
+
+         Soft: the fill one step darker in light (`-50` to `-100`), and from
+         15% to 28% in dark, where the text goes a step lighter too (`-300`
+         to `-200`). In light the text stays: a step lighter there is a step
+         nearer the darker fill. Outline: the fill `Button`'s outline takes.
+         Solid: one step, toward more contrast with its ink, so a white ink
+         goes a step darker and a dark ink a step lighter, each with the ink
+         of the fill it lands on. Measured in `src/contrast.test.ts` and
+         `Chip.action.checks.stories.tsx`. */
+      { action: true, disabled: false, variant: "soft", colorScheme: "primary", className: "rst:hover:bg-primary-100 rst:dark:hover:bg-primary-500/28 rst:dark:hover:text-primary-200" },
+      { action: true, disabled: false, variant: "soft", colorScheme: "success", className: "rst:hover:bg-success-100 rst:dark:hover:bg-success-500/28 rst:dark:hover:text-success-200" },
+      { action: true, disabled: false, variant: "soft", colorScheme: "error",   className: "rst:hover:bg-error-100 rst:dark:hover:bg-error-500/28 rst:dark:hover:text-error-200" },
+      { action: true, disabled: false, variant: "soft", colorScheme: "amber",   className: "rst:hover:bg-amber-100 rst:dark:hover:bg-amber-500/28 rst:dark:hover:text-amber-200" },
+      { action: true, disabled: false, variant: "soft", colorScheme: "info",    className: "rst:hover:bg-info-100 rst:dark:hover:bg-info-500/28 rst:dark:hover:text-info-200" },
+      { action: true, disabled: false, variant: "soft", colorScheme: "neutral", className: "rst:hover:bg-gray-200 rst:dark:hover:bg-gray-500/28 rst:dark:hover:text-gray-200" },
+
+      { action: true, disabled: false, variant: "outline", colorScheme: "primary", className: "rst:hover:bg-primary-50 rst:dark:hover:bg-primary-500/10" },
+      { action: true, disabled: false, variant: "outline", colorScheme: "success", className: "rst:hover:bg-success-50 rst:dark:hover:bg-success-500/10" },
+      { action: true, disabled: false, variant: "outline", colorScheme: "error",   className: "rst:hover:bg-error-50 rst:dark:hover:bg-error-500/10" },
+      { action: true, disabled: false, variant: "outline", colorScheme: "amber",   className: "rst:hover:bg-amber-50 rst:dark:hover:bg-amber-500/10" },
+      { action: true, disabled: false, variant: "outline", colorScheme: "info",    className: "rst:hover:bg-info-50 rst:dark:hover:bg-info-500/10" },
+      { action: true, disabled: false, variant: "outline", colorScheme: "neutral", className: "rst:hover:bg-gray-50 rst:dark:hover:bg-gray-800/50" },
+
+      { action: true, disabled: false, variant: "solid", colorScheme: "primary", className: "rst:hover:bg-primary-600 rst:hover:text-primary-600-ink rst:dark:hover:bg-primary-600 rst:dark:hover:text-primary-600-ink" },
+      { action: true, disabled: false, variant: "solid", colorScheme: "success", className: "rst:hover:bg-success-400 rst:hover:text-success-400-ink rst:dark:hover:bg-success-400 rst:dark:hover:text-success-400-ink" },
+      { action: true, disabled: false, variant: "solid", colorScheme: "error",   className: "rst:hover:bg-error-600 rst:hover:text-error-600-ink rst:dark:hover:bg-error-600 rst:dark:hover:text-error-600-ink" },
+      { action: true, disabled: false, variant: "solid", colorScheme: "amber",   className: "rst:hover:bg-amber-400 rst:hover:text-amber-400-ink rst:dark:hover:bg-amber-400 rst:dark:hover:text-amber-400-ink" },
+      { action: true, disabled: false, variant: "solid", colorScheme: "info",    className: "rst:hover:bg-info-400 rst:hover:text-info-400-ink rst:dark:hover:bg-info-400 rst:dark:hover:text-info-400-ink" },
+      { action: true, disabled: false, variant: "solid", colorScheme: "neutral", className: "rst:hover:bg-gray-700 rst:hover:text-gray-700-ink rst:dark:hover:bg-gray-600 rst:dark:hover:text-gray-600-ink" },
     ],
     defaultVariants: {
       colorScheme: "neutral",
       variant: "soft",
       size: "md",
+      action: false,
       disabled: false,
     },
   },
