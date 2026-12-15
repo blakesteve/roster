@@ -212,6 +212,16 @@ const COMPONENTS = [
       chipVariants({ variant: "solid", colorScheme: scheme as never }),
   },
   {
+    /* An action chip is the only one with a hover, and its hover moves to
+       another fill, so it's measured on its own. */
+    name: "Chip action",
+    file: "components/atoms/Chip/chip-variants.ts",
+    key: "colorScheme" as const,
+    expected: 6,
+    resolve: (scheme: string) =>
+      chipVariants({ variant: "solid", colorScheme: scheme as never, action: true }),
+  },
+  {
     name: "Toast",
     file: "components/molecules/Toast/toast-variants.ts",
     key: "colorScheme" as const,

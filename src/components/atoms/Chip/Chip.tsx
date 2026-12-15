@@ -4,6 +4,7 @@ import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faXmark } from "@fortawesome/free-solid-svg-icons";
 import { cn } from "../../../lib/utils";
 import { chipVariants } from "./chip-variants";
+import { isDevelopment } from "../../../internal/dev";
 
 export interface ChipProps
   extends
@@ -40,7 +41,45 @@ export interface ChipProps
    */
   selected?: boolean;
   disabled?: boolean;
+  /** A Chip with `href` is a link: see `ChipLinkProps`. */
+  href?: never;
+  /** Only a link takes `as`: see `ChipLinkProps`. */
+  as?: never;
 }
+
+/* What a link keeps of Chip's own props: its look and its label, and not
+   what only a toggle or a removable chip does. */
+type ChipLinkLook = Pick<ChipProps, "children" | "leadingIcon" | "colorScheme" | "variant" | "size" | "disabled" | "className">;
+
+/**
+ * A Chip that's a link: `href` makes it render an `<a>`, or the component
+ * passed as `as`, with the look of an action chip, as `Button` does with
+ * `href`. `as` takes the element's or component's own props, so a
+ * framework's link gets client navigation.
+ *
+ * A link goes somewhere, so it isn't a toggle and has no dismiss control.
+ * `disabled` renders it with no `href`: a plain `<a>` with `role="link"` and
+ * `aria-disabled`, focusable and dimmed, that goes nowhere.
+ */
+export type ChipLinkProps<C extends React.ElementType = "a"> = ChipLinkLook & {
+  /** Where the link goes. */
+  href: string;
+  /**
+   * What draws the link: an `<a>` by default, or a component, such as a
+   * framework's link for client navigation. It's given `href`, the classes
+   * and every other prop.
+   */
+  as?: C;
+  /** A link isn't a toggle. */
+  onSelectedChange?: never;
+  /** A link isn't a toggle. */
+  selected?: never;
+  /** A link has no dismiss control. */
+  onRemove?: never;
+  /** A link has no dismiss control. */
+  removeLabel?: never;
+  ref?: React.Ref<React.ComponentRef<C>>;
+} & Omit<React.ComponentPropsWithoutRef<C>, keyof ChipLinkLook | "href" | "as" | "onSelectedChange" | "selected" | "onRemove" | "removeLabel">;
 
 /**
  * Everything that makes an element read as a control, applied to each button
@@ -91,16 +130,41 @@ const CONTROL =
 const SELECTABLE_TARGET =
   "rst:relative rst:before:absolute rst:before:inset-x-0 rst:before:top-1/2 rst:before:h-11 rst:before:-translate-y-1/2 rst:before:content-['']";
 
+/* An action's leading icon sits beside the first line of a wrapped label.
+   The chip aligns by baseline, and the icon's slot holds a zero-width space,
+   which gives the slot a line of the label's own font and height with the
+   icon centered on it. So the slot's line meets the label's first line, as
+   the engine lays it: no length to round, and WebKit lays a 16px line at
+   15. An icon taller than the line (an Avatar) makes the slot taller, and the
+   label's first line centers on it, as it does today. */
+const LINE = "\u200B";
+
 /**
- * A chip: a label that does something. Removable, selectable, or both.
+ * A chip: a label that does something. An action, a link, removable,
+ * selectable, or both of the last two.
  *
  * The element it renders depends on what it can do, because that is what
  * decides how it is announced and whether it can be reached:
  *
  * - neither  -> `<span>`, and you probably wanted `Pill`
+ * - action   -> `onClick` alone: the whole chip is a `<button type="button">`,
+ *               with no `aria-pressed`, since it does something rather than
+ *               being on or off
+ * - link     -> `href`: the whole chip is an `<a>`, or `as` (`ChipLinkProps`)
  * - select   -> the whole chip is a `<button aria-pressed>`
  * - remove   -> a `<span>` wrapping the label and a dismiss `<button>`
  * - both     -> a `<span>` wrapping TWO sibling buttons
+ *
+ * An action or a link wraps a long label onto more lines, left-aligned, with
+ * corners of half its one-line height, and takes a hover. At one line it
+ * draws exactly as a toggle chip does. A toggle, a removable chip and a span
+ * are as they were: one line, no hover.
+ *
+ * An action or a link can't also be a toggle or removable: that would nest
+ * one control in another. `onClick` with `onSelectedChange` or `onRemove`
+ * stays what it always was (heard on the toggle, or on the wrapper), and
+ * `href` with either is dropped, with a warning in development, and the
+ * toggle or the dismiss control is drawn.
  *
  * The last case is why the body is not simply made clickable when a dismiss
  * button is present: a button inside a button is invalid HTML. Browsers do not
@@ -110,7 +174,7 @@ const SELECTABLE_TARGET =
  * siblings in a styled wrapper is the only structure that gives both actions a
  * name, a focus ring and a tab stop.
  */
-const Chip = React.forwardRef<HTMLElement, ChipProps>(
+const ChipBase = React.forwardRef<HTMLElement, ChipProps>(
   (
     {
       className,
@@ -125,14 +189,25 @@ const Chip = React.forwardRef<HTMLElement, ChipProps>(
       disabled = false,
       children,
       onClick,
-      ...rest
+      ...props
     },
     ref,
   ) => {
     const selectable = !!onSelectedChange;
     const removable = !!onRemove;
+    const { href, as: As, ...rest } = props as typeof props & { href?: string; as?: React.ElementType };
+    const mixed = href !== undefined && (selectable || removable);
+    React.useEffect(() => {
+      if (mixed && isDevelopment()) {
+        console.warn(
+          "Roster Chip: href can't go with onSelectedChange or onRemove: it would nest one control in another. The link is dropped; the toggle or the dismiss control is drawn.",
+        );
+      }
+    }, [mixed]);
+    const link = href !== undefined && !selectable && !removable;
+    const action = link || (!!onClick && !selectable && !removable);
     const shell = cn(
-      chipVariants({ colorScheme, variant, size, disabled }),
+      chipVariants({ colorScheme, variant, size, disabled, action }),
       className,
     );
 
@@ -148,6 +223,7 @@ const Chip = React.forwardRef<HTMLElement, ChipProps>(
             aria-hidden="true"
             className="rst:flex rst:shrink-0 rst:items-center rst:justify-center"
           >
+            {action && LINE}
             {leadingIcon}
           </span>
         )}
@@ -239,6 +315,39 @@ const Chip = React.forwardRef<HTMLElement, ChipProps>(
       );
     }
 
+    /* A link. Disabled, it goes nowhere: a plain `<a>` with no `href`, still
+       a link to assistive tech, in the Tab order and dimmed, as `Button`'s
+       `unavailable` link is. Not `as`, which can need an `href`. */
+    if (link) {
+      const { target, rel, ...linkRest } = rest as React.AnchorHTMLAttributes<HTMLAnchorElement>;
+      const Element: React.ElementType = disabled ? "a" : (As ?? "a");
+      const own = disabled
+        ? { role: "link", tabIndex: 0, ...linkRest, "aria-disabled": true }
+        : { href, target, rel: rel ?? (target === "_blank" ? "noopener noreferrer" : undefined), onClick, ...linkRest };
+      return (
+        <Element {...own} ref={ref as React.Ref<HTMLAnchorElement>} className={cn(shell, CONTROL, SELECTABLE_TARGET)}>
+          {label}
+        </Element>
+      );
+    }
+
+    /* An action: one button, no pressed state. `...rest` first, then what
+       this component owns, as the toggle does. */
+    if (action) {
+      return (
+        <button
+          {...(rest as React.ButtonHTMLAttributes<HTMLButtonElement>)}
+          ref={ref as React.Ref<HTMLButtonElement>}
+          type="button"
+          disabled={disabled}
+          onClick={onClick as React.MouseEventHandler<HTMLButtonElement>}
+          className={cn(shell, CONTROL, SELECTABLE_TARGET)}
+        >
+          {label}
+        </button>
+      );
+    }
+
     return (
       <span
         {...rest}
@@ -253,6 +362,17 @@ const Chip = React.forwardRef<HTMLElement, ChipProps>(
   },
 );
 
-Chip.displayName = "Chip";
+ChipBase.displayName = "Chip";
+
+/**
+ * A chip, or with `href` a link (`ChipLinkProps`). Two signatures, the
+ * link's first, so a call without `href` is checked as a chip's, and
+ * `React.ComponentProps<typeof Chip>` is still a chip's props.
+ */
+type ChipComponent = {
+  <C extends React.ElementType = "a">(props: ChipLinkProps<C>): React.ReactNode;
+} & React.ForwardRefExoticComponent<ChipProps & React.RefAttributes<HTMLElement>>;
+
+const Chip = ChipBase as ChipComponent;
 
 export { Chip };

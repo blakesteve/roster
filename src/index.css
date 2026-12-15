@@ -304,6 +304,7 @@
   --color-gray-500-ink: var(--roster-gray-500-ink, var(--roster-white, #ffffff));
   --color-gray-600-ink: var(--roster-gray-600-ink, var(--roster-white, #ffffff));
   --color-gray-700-ink: var(--roster-gray-700-ink, var(--roster-white, #ffffff));
+  --color-info-400-ink: var(--roster-info-400-ink, var(--roster-gray-950, #0c0a09));
   --color-info-500-ink: var(--roster-info-500-ink, var(--roster-gray-950, #0c0a09));
   --color-orange-400-ink: var(--roster-orange-400-ink, var(--roster-gray-950, #0c0a09));
   --color-orange-500-ink: var(--roster-orange-500-ink, var(--roster-gray-950, #0c0a09));

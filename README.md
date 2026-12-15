@@ -2477,6 +2477,55 @@ nowhere, with `role="link"` and `aria-disabled="true"`. It stays in the Tab
 order (`tabIndex` 0, unless you pass your own), dimmed, and ignores clicks and
 Enter. It isn't drawn through `as`, since a router's link can need an `href`.
 
+### Chips that act or link
+
+**`onClick` alone makes a `Chip` an action:** one `<button type="button">` with
+no `aria-pressed`, for a suggested question or a quick reply. It does something
+rather than being on or off, so it isn't announced as a toggle. **`href` makes it
+a link,** an `<a>` with the same look, and `as` takes your router's link, typed
+from it, as on `Button`:
+
+```tsx
+<Chip variant="outline" onClick={() => ask(prompt)}>{prompt}</Chip>
+<Chip href="/new" as={NextLink}>New this week</Chip>
+```
+
+**Both are whole-chip controls,** like a toggle chip: the pointer, the focus
+ring on `:focus-visible`, and the same 44px-tall target, centered on the chip
+and its own width. A wrapping row of them needs the row gap a row of toggles
+does for every target to be whole: 14px at `md`, 22px at `sm`. Tab reaches
+them; Enter presses both, and Space the button only, as for every link.
+
+**They wrap.** A long label goes onto more lines, left-aligned, breaking
+anywhere a word is too long for the column, so no label pushes a row past its
+column, at 320px and 200% text included. The corners are half the one-line
+height (11px at `sm`, 15px at `md`, in `lh` so they follow the text size), so
+one line draws exactly as a toggle chip does, measured to 0.05px in Chromium and
+WebKit, and two lines make a rounded rectangle rather than a lozenge. A leading
+icon sits beside the first line. An icon taller than the line, such as an
+Avatar, keeps the chip as tall as it was, with the text line's corners rather
+than half the taller chip.
+
+**They take a hover,** which a toggle, a removable chip and a plain one don't.
+Soft fills a step darker in light, and from 15% to 28% in dark with the label a
+step lighter. Outline takes `Button`'s outline fill. Solid moves one step toward
+more contrast with its ink: `primary`, `error` and `neutral` darker, `success`,
+`amber` and `info` lighter, each with its own fill's ink. That last one reads a
+new token, `--roster-info-400-ink`. Every label keeps 4.5:1 at rest and hovered,
+light and dark, and every outline border 3:1 against the page.
+
+**An action or a link can't also be a toggle or removable:** that would put one
+control inside another. `onClick` with `onSelectedChange` or `onRemove` stays
+what it was, heard on the toggle or on the wrapper. `href` with either is a type
+error, and if it comes anyway the link is dropped, with a warning in
+development. `disabled` on a link draws a plain `<a>` with no `href`,
+`role="link"` and `aria-disabled="true"`, in the Tab order and dimmed, as
+`Button`'s `unavailable` does.
+
+**Upgrading:** a `Chip` with `onClick` and nothing else drew a `<span>` with a
+click handler, which a keyboard couldn't reach. It's a button now, the same at
+one line, and it wraps.
+
 ### Tiles, tints and plain actions
 
 `Button` takes three quieter looks, in any `colorScheme`:
@@ -3482,7 +3531,7 @@ function App() {
 | `Card`               | Bordered surface container                                                                                   |
 | `Checkbox`           | Accessible checkbox with label support                                                                       |
 | `Combobox`           | A `Select` you can type into: filters as you type, same panel and size scale                                 |
-| `Chip`               | The interactive one of Badge / Pill / Chip: removable, selectable, or both                                   |
+| `Chip`               | The interactive one of Badge / Pill / Chip: an action, a link, removable, selectable, or both                |
 | `Disclosure`         | Show/hide toggle using HeadlessUI                                                                            |
 | `Eyebrow`            | Small tracked-out uppercase label above a heading or beside a rule; polymorphic via `as`                     |
 | `InlineCode`         | Inline `<code>` for identifiers in running prose                                                             |

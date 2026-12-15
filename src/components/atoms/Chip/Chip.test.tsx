@@ -307,4 +307,137 @@ describe("Chip", () => {
       expect(container.innerHTML).not.toContain("before:h-11");
     });
   });
+  describe("an action", () => {
+    it("is one button with no pressed state, named by its label", () => {
+      const onClick = vi.fn();
+      render(<Chip onClick={onClick}>Ask about this week</Chip>);
+      const button = screen.getByRole("button", { name: "Ask about this week" });
+      expect(button.tagName).toBe("BUTTON");
+      expect(button).toHaveAttribute("type", "button");
+      expect(button).not.toHaveAttribute("aria-pressed");
+      expect(screen.getAllByRole("button")).toHaveLength(1);
+      fireEvent.click(button);
+      expect(onClick).toHaveBeenCalledTimes(1);
+    });
+
+    it("carries the control classes, the 44px target, wrapping and a hover", () => {
+      render(<Chip onClick={() => {}} variant="solid" colorScheme="primary">Go</Chip>);
+      const button = screen.getByRole("button");
+      expect(button).toHaveClass(
+        "rst:cursor-pointer",
+        "rst:focus-visible:ring-2",
+        "rst:before:h-11",
+        "rst:whitespace-normal",
+        "rst:wrap-anywhere",
+        "rst:text-left",
+        "rst:hover:bg-primary-600",
+        "rst:hover:text-primary-600-ink",
+      );
+      expect(button).not.toHaveClass("rst:whitespace-nowrap");
+    });
+
+    it("takes no hover while disabled, and can't be pressed", () => {
+      const onClick = vi.fn();
+      render(<Chip onClick={onClick} disabled>Go</Chip>);
+      const button = screen.getByRole("button");
+      expect(button).toBeDisabled();
+      expect(button.className).not.toMatch(/hover:bg/);
+      fireEvent.click(button);
+      expect(onClick).not.toHaveBeenCalled();
+    });
+
+    it("leaves a toggle, a removable chip and a span without the action's classes", () => {
+      const { container } = render(
+        <>
+          <Chip>Static</Chip>
+          <Chip onSelectedChange={() => {}}>Toggle</Chip>
+          <Chip onRemove={() => {}}>Removable</Chip>
+          <Chip onSelectedChange={() => {}} onRemove={() => {}}>Both</Chip>
+        </>,
+      );
+      expect(container.innerHTML).not.toMatch(/whitespace-normal|wrap-anywhere|hover:bg|1lh/);
+      expect(container.innerHTML.match(/whitespace-nowrap/g)).toHaveLength(4);
+    });
+
+    it("stays a toggle or a removable chip when onClick comes with one", () => {
+      render(
+        <>
+          <Chip onClick={() => {}} onSelectedChange={() => {}}>Toggle</Chip>
+          <Chip onClick={() => {}} onRemove={() => {}}>Removable</Chip>
+        </>,
+      );
+      expect(screen.getByRole("button", { name: "Toggle" })).toHaveAttribute("aria-pressed", "false");
+      expect(screen.getByText("Removable").tagName).toBe("SPAN");
+    });
+  });
+
+  describe("a link", () => {
+    it("is an <a> with the action's look, named by its label", () => {
+      render(<Chip href="/games">All games</Chip>);
+      const link = screen.getByRole("link", { name: "All games" });
+      expect(link.tagName).toBe("A");
+      expect(link).toHaveAttribute("href", "/games");
+      expect(link).not.toHaveAttribute("aria-pressed");
+      expect(link).toHaveClass("rst:cursor-pointer", "rst:before:h-11", "rst:whitespace-normal", "rst:hover:bg-gray-200");
+    });
+
+    it("draws through `as`, with href, classes, ref and its own props", () => {
+      const Link = React.forwardRef<HTMLAnchorElement, React.AnchorHTMLAttributes<HTMLAnchorElement> & { prefetch?: boolean }>(
+        ({ prefetch, ...props }, ref) => <a ref={ref} data-prefetch={String(prefetch)} {...props} />,
+      );
+      const ref = React.createRef<HTMLAnchorElement>();
+      render(<Chip href="/vote" as={Link} prefetch={false} ref={ref}>Start voting</Chip>);
+      const link = screen.getByRole("link", { name: "Start voting" });
+      expect(link).toHaveAttribute("data-prefetch", "false");
+      expect(link).toHaveAttribute("href", "/vote");
+      expect(link).toHaveClass("rst:before:h-11");
+      expect(ref.current).toBe(link);
+    });
+
+    it("hears a click", () => {
+      const onClick = vi.fn((e: React.MouseEvent) => e.preventDefault());
+      render(<Chip href="/games" onClick={onClick}>All games</Chip>);
+      fireEvent.click(screen.getByRole("link"));
+      expect(onClick).toHaveBeenCalledTimes(1);
+    });
+
+    it("guards a new tab, and lets a rel of your own replace it", () => {
+      render(
+        <>
+          <Chip href="https://example.com" target="_blank">Out</Chip>
+          <Chip href="https://example.com" target="_blank" rel="sponsored">Paid</Chip>
+        </>,
+      );
+      expect(screen.getByRole("link", { name: "Out" })).toHaveAttribute("rel", "noopener noreferrer");
+      expect(screen.getByRole("link", { name: "Paid" })).toHaveAttribute("rel", "sponsored");
+    });
+
+    it("goes nowhere when disabled, still a link in the Tab order", () => {
+      const onClick = vi.fn();
+      render(<Chip href="/games" disabled onClick={onClick}>All games</Chip>);
+      const link = screen.getByRole("link", { name: "All games" });
+      expect(link).not.toHaveAttribute("href");
+      expect(link).toHaveAttribute("aria-disabled", "true");
+      expect(link).toHaveAttribute("tabindex", "0");
+      fireEvent.click(link);
+      expect(onClick).not.toHaveBeenCalled();
+    });
+
+    it("drops href beside a toggle or a dismiss control, and says so", () => {
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      render(
+        <>
+          {/* @ts-expect-error: a link isn't a toggle */}
+          <Chip href="/x" onSelectedChange={() => {}}>Toggle</Chip>
+          {/* @ts-expect-error: a link has no dismiss control */}
+          <Chip href="/y" onRemove={() => {}}>Removable</Chip>
+        </>,
+      );
+      expect(screen.queryByRole("link")).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Toggle" })).toHaveAttribute("aria-pressed");
+      expect(screen.getByRole("button", { name: "Remove Removable" })).toBeInTheDocument();
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining("href can't go with onSelectedChange or onRemove"));
+      warn.mockRestore();
+    });
+  });
 });
