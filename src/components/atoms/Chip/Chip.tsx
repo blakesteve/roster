@@ -136,7 +136,14 @@ const SELECTABLE_TARGET =
    icon centered on it. So the slot's line meets the label's first line, as
    the engine lays it: no length to round, and WebKit lays a 16px line at
    15. An icon taller than the line (an Avatar) makes the slot taller, and the
-   label's first line centers on it, as it does today. */
+   label's first line centers on it, as it does today.
+
+   A wrapping toggle keeps `items-center`, so nothing on one line moves, and
+   pins the slot to the top instead (`self-start`). The zero-width space
+   makes the slot at least one line tall, so a small icon is centered on the
+   first line, and on one line the slot is the line and sits where it did.
+   An icon taller than the line is as tall as the chip's content on one line,
+   so `self-start` and centered are the same place. */
 const LINE = "\u200B";
 
 /**
@@ -155,10 +162,12 @@ const LINE = "\u200B";
  * - remove   -> a `<span>` wrapping the label and a dismiss `<button>`
  * - both     -> a `<span>` wrapping TWO sibling buttons
  *
- * An action or a link wraps a long label onto more lines, left-aligned, with
- * corners of half its one-line height, and takes a hover. At one line it
- * draws exactly as a toggle chip does. A toggle, a removable chip and a span
- * are as they were: one line, no hover.
+ * An action, a link or a toggle wraps a long label onto more lines,
+ * left-aligned, with corners of half its one-line height and its icon beside
+ * the first line. At one line each draws exactly as a toggle chip did before
+ * it wrapped. An action or a link takes a hover; a toggle doesn't. A
+ * removable chip, a toggle with a dismiss control, and a span stay on one
+ * line.
  *
  * An action or a link can't also be a toggle or removable: that would nest
  * one control in another. `onClick` with `onSelectedChange` or `onRemove`
@@ -206,8 +215,11 @@ const ChipBase = React.forwardRef<HTMLElement, ChipProps>(
     }, [mixed]);
     const link = href !== undefined && !selectable && !removable;
     const action = link || (!!onClick && !selectable && !removable);
+    /* A toggle on its own wraps too. A toggle beside a dismiss control
+       doesn't: its two buttons sit in one row. */
+    const toggle = selectable && !removable;
     const shell = cn(
-      chipVariants({ colorScheme, variant, size, disabled, action }),
+      chipVariants({ colorScheme, variant, size, disabled, action, wrap: toggle }),
       className,
     );
 
@@ -221,9 +233,9 @@ const ChipBase = React.forwardRef<HTMLElement, ChipProps>(
              filter list stops being navigable by name. */
           <span
             aria-hidden="true"
-            className="rst:flex rst:shrink-0 rst:items-center rst:justify-center"
+            className={cn("rst:flex rst:shrink-0 rst:items-center rst:justify-center", toggle && "rst:self-start")}
           >
-            {action && LINE}
+            {(action || toggle) && LINE}
             {leadingIcon}
           </span>
         )}

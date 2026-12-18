@@ -222,6 +222,30 @@ export const realTouchSwipe: BrowserCommand<
 };
 
 /**
+ * The browser's own text size, as a person sets it in Chromium's settings:
+ * `percent` of the default 16px (and 13px monospace), through its DevTools
+ * protocol. Not a bigger `html { font-size }`: this one moves `rem` and the
+ * `em` in media queries alike, as the setting does. Returns false, changing
+ * nothing, where the browser has no such protocol (WebKit), so a check can
+ * say what it skipped. 100 puts the default back.
+ */
+export const realTextSize: BrowserCommand<[percent: number]> = async (context, percent) => {
+  let session;
+  try {
+    session = await context.page.context().newCDPSession(context.page);
+  } catch {
+    return false;
+  }
+  try {
+    const k = percent / 100;
+    await session.send("Page.setFontSizes", { fontSizes: { standard: Math.round(16 * k), fixed: Math.round(13 * k) } });
+  } finally {
+    await session.detach();
+  }
+  return true;
+};
+
+/**
  * A finger's tap on the middle of `selector`. Needs a browser with a touch
  * screen: the `storybook-touch` project's.
  */
@@ -244,7 +268,7 @@ export const realAriaName: BrowserCommand<[selector: string]> = async (context, 
   return { role: match[1], name: (match[2] ?? "").replace(/\\(.)/g, "$1") };
 };
 
-export const realInputCommands = { realWheel, realDrag, realClick, realHover, realSetFiles, realDropFiles, realEmulateMedia, realPress, realTouchSwipe, realTap, realAriaName };
+export const realInputCommands = { realWheel, realDrag, realClick, realHover, realSetFiles, realDropFiles, realEmulateMedia, realPress, realTouchSwipe, realTextSize, realTap, realAriaName };
 
 declare module "vitest/browser" {
   interface BrowserCommands {
@@ -263,5 +287,6 @@ declare module "vitest/browser" {
     realTap: (selector: string) => Promise<void>;
     realTouchSwipe: (selector: string, dx: number, dy: number, options?: { fx?: number; fy?: number; steps?: number }) => Promise<boolean>;
     realAriaName: (selector: string) => Promise<{ role: string; name: string }>;
+    realTextSize: (percent: number) => Promise<boolean>;
   }
 }

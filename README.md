@@ -2500,8 +2500,8 @@ them; Enter presses both, and Space the button only, as for every link.
 anywhere a word is too long for the column, so no label pushes a row past its
 column, at 320px and 200% text included. The corners are half the one-line
 height (11px at `sm`, 15px at `md`, in `lh` so they follow the text size), so
-one line draws exactly as a toggle chip does, measured to 0.05px in Chromium and
-WebKit, and two lines make a rounded rectangle rather than a lozenge. A leading
+one line draws exactly as a toggle chip did before it wrapped, measured to
+0.05px in Chromium and WebKit, and two lines make a rounded rectangle rather than a lozenge. A leading
 icon sits beside the first line. An icon taller than the line, such as an
 Avatar, keeps the chip as tall as it was, with the text line's corners rather
 than half the taller chip.
@@ -2525,6 +2525,34 @@ development. `disabled` on a link draws a plain `<a>` with no `href`,
 **Upgrading:** a `Chip` with `onClick` and nothing else drew a `<span>` with a
 click handler, which a keyboard couldn't reach. It's a button now, the same at
 one line, and it wraps.
+
+### Toggle chips wrap
+
+A toggle `Chip` (`onSelectedChange`) breaks a label that's wider than its
+container inside itself, as an action chip does: left-aligned, breaking anywhere
+a word is too long, with corners of half the one-line height, so two lines make
+a rounded rectangle. Its leading icon, such as a check on the selected chip,
+sits beside the first line. It takes no hover, as before. Through 5.34.0 its
+label stayed on one line and ran past a narrow container: a row of them at
+320px, or at 200% text, ran off the side.
+
+**A toggle that fits on one line doesn't move.** Each one, pressed or not, in
+each variant and size, with and without an icon and disabled, draws as it did
+in 5.34.0, measured to 0.05px in Chromium and WebKit: its box, its icon and its
+label. The one difference is a toggle whose icon is taller than its line, such
+as an Avatar: its box and everything in it stay put, and its corners are the
+text line's (11px at `sm`, 15px at `md`) rather than half the taller chip, as
+an action chip's are.
+
+**A row that scrolls sideways still scrolls.** A wrapping chip shrinks below its
+one-line width only when that's wider than its container (`min-width:
+fit-content`, as `Button` has), so in a row with `overflow-x: auto` each chip
+keeps one line and the row scrolls. This holds for action and link chips too,
+which in 5.34.0 shrank in such a row and broke every label.
+
+**What stays on one line:** a removable chip, a toggle with a dismiss control
+(its two buttons sit in one row), and a plain chip, which is decoration like
+`Pill`.
 
 ### Tiles, tints and plain actions
 

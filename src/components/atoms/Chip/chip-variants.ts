@@ -51,8 +51,21 @@ export const chipVariants = /* @__PURE__ */ cva(
       /* An action: one button or link that does something, rather than a
          toggle or a removable label. It wraps and takes a hover; see the
          compounds below. Everything else about it is the chip's. */
+      /* `min-w-fit`: a chip shrinks below its one-line width only when that
+         is wider than its container, as `Button` does. Without it a chip in a
+         row that scrolls sideways shrank and broke its label instead of
+         scrolling, since `overflow-wrap: anywhere` lets a flex item shrink
+         to almost nothing. */
       action: {
-        true: "rst:items-baseline rst:whitespace-normal rst:wrap-anywhere rst:text-left",
+        true: "rst:items-baseline rst:whitespace-normal rst:wrap-anywhere rst:text-left rst:min-w-fit",
+        false: "",
+      },
+      /* A toggle wraps as an action does, and takes no hover. It keeps
+         `items-center`, so a toggle that fits on one line draws exactly as it
+         did with any icon, an Avatar included; its icon slot is pinned to the
+         first line in `Chip.tsx` instead. */
+      wrap: {
+        true: "rst:whitespace-normal rst:wrap-anywhere rst:text-left rst:min-w-fit",
         false: "",
       },
       disabled: {
@@ -109,13 +122,15 @@ export const chipVariants = /* @__PURE__ */ cva(
       { variant: "solid", colorScheme: "info",    className: "rst:bg-info-500 rst:text-info-500-ink" },
       { variant: "solid", colorScheme: "neutral", className: "rst:bg-gray-600 rst:dark:bg-gray-500 rst:text-gray-600-ink rst:dark:text-gray-500-ink" },
 
-      /* An action's corners: half its one-line height, which is half a line
+      /* An action's and a wrapping toggle's corners: half its one-line height, which is half a line
          plus the padding and the border, so one line draws exactly as
          `rounded-full` does (15px at `md`, 11px at `sm`) and two lines make a
          rounded rectangle, not a lozenge. In `lh`, so it follows the text
          size; a browser without `lh` keeps `rounded-full`. */
       { action: true, size: "sm", className: "rst:supports-[height:1lh]:rounded-[calc(0.5lh+--spacing(0.5)+var(--roster-border-width,1px))]" },
       { action: true, size: "md", className: "rst:supports-[height:1lh]:rounded-[calc(0.5lh+--spacing(1)+var(--roster-border-width,1px))]" },
+      { wrap: true, size: "sm", className: "rst:supports-[height:1lh]:rounded-[calc(0.5lh+--spacing(0.5)+var(--roster-border-width,1px))]" },
+      { wrap: true, size: "md", className: "rst:supports-[height:1lh]:rounded-[calc(0.5lh+--spacing(1)+var(--roster-border-width,1px))]" },
 
       /* An action's hover, and only an action's: a span does nothing, and a
          toggle keeps the look it has. Not while disabled, since a disabled
@@ -155,6 +170,7 @@ export const chipVariants = /* @__PURE__ */ cva(
       variant: "soft",
       size: "md",
       action: false,
+      wrap: false,
       disabled: false,
     },
   },
