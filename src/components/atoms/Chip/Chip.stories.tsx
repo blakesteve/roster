@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, within } from "storybook/test";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { faFilter } from "@fortawesome/free-solid-svg-icons";
+import { faCheck, faFilter } from "@fortawesome/free-solid-svg-icons";
 import { Chip } from "./Chip";
 import { Pill } from "../Pill/Pill";
 
@@ -237,6 +237,42 @@ export const Selectable: Story = {
           "`onSelectedChange` makes the body of the chip a toggle button, and `selected` sets `aria-pressed`. Unselected reports `aria-pressed=\"false\"` rather than omitting the attribute — omitting it would announce the chip as a plain button rather than as an unpressed toggle.\n\nColor is the consumer's choice, not the component's. Here selection swaps `outline` for `solid`, so the state survives being seen in grayscale.",
       },
     },
+  },
+};
+
+const SOILS = ["Clay, holds water after rain for days", "Sandy loam, drains within the hour", "Loamy"];
+
+/**
+ * **A toggle wraps** a label wider than its container, as an action does:
+ * left-aligned, with corners of half its one-line height and its icon beside
+ * the first line. One that fits draws as it always has.
+ */
+export const SelectableWraps: Story = {
+  args: { children: "placeholder" },
+  render: function Render() {
+    const [on, setOn] = useState<string[]>([SOILS[1]]);
+    return (
+      <div style={{ width: 238, display: "flex", flexWrap: "wrap", columnGap: 8, rowGap: 16 }}>
+        {SOILS.map((soil) => (
+          <Chip
+            key={soil}
+            selected={on.includes(soil)}
+            onSelectedChange={() => setOn((t) => (t.includes(soil) ? t.filter((x) => x !== soil) : [...t, soil]))}
+            colorScheme={on.includes(soil) ? "primary" : "neutral"}
+            variant={on.includes(soil) ? "solid" : "outline"}
+            leadingIcon={on.includes(soil) ? <FontAwesomeIcon icon={faCheck} className="rst:h-3 rst:w-3" /> : undefined}
+          >
+            {soil}
+          </Chip>
+        ))}
+      </div>
+    );
+  },
+  play: async ({ canvasElement }) => {
+    const chip = within(canvasElement).getByRole("button", { name: SOILS[0] });
+    await expect(chip).toHaveAttribute("aria-pressed", "false");
+    await userEvent.click(chip);
+    await expect(chip).toHaveAttribute("aria-pressed", "true");
   },
 };
 

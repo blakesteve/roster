@@ -10,11 +10,12 @@ import { STILL, apart, at, boxes, engine, frame, past, r2, restore, wraps } from
  * An action chip (`onClick` alone) and a link chip (`href`), checked as
  * rendered with the real mouse and keyboard in Chromium and WebKit.
  *
- * - **Nothing that exists moves:** every plain, toggle, removable and
+ * - **Nothing that exists moves:** every plain, removable and
  *   toggle-and-removable chip, with and without an icon, in each variant and
  *   size, beside the same chip as 5.33.0 drew it (`src/test/Chip533.tsx`):
  *   every box and line of words within 0.05px, and the same corners, colors
- *   and white space. A toggle under the real pointer keeps its fill.
+ *   and white space. A toggle under the real pointer keeps its fill. (A
+ *   toggle wraps now; `Chip.toggle.checks.stories.tsx` measures it.)
  * - **An action at one line is today's chip:** a button and a link beside a
  *   5.33.0 toggle with the same label, to 0.05px, corners included.
  * - **What it is:** a button or a link named by its label, with no pressed
@@ -55,7 +56,9 @@ const Still = () => <style>{STILL}</style>;
 /* ── Nothing that exists moves ─────────────────────────────────────────── */
 
 type Mode = "plain" | "toggle" | "pressed" | "removable" | "both";
-const MODES: Mode[] = ["plain", "toggle", "pressed", "removable", "both"];
+/* The chips that stay on one line. A toggle wraps now, and
+   `Chip.toggle.checks.stories.tsx` measures it against 5.34.0. */
+const MODES: Mode[] = ["plain", "removable", "both"];
 const ICONS = { none: undefined, icon: <Icon />, tall: <Tall /> };
 
 function modeProps(mode: Mode) {
@@ -149,6 +152,13 @@ export const NothingThatExistsMoves: Story = {
           }
         />
       ))}
+      <div style={{ display: "flex", gap: 16 }}>
+        {VARIANTS.map((variant) => (
+          <Chip key={variant} variant={variant} onSelectedChange={noop} data-toggle={variant}>
+            Baseball
+          </Chip>
+        ))}
+      </div>
     </div>
   ),
   play: async ({ canvasElement }) => {
@@ -163,8 +173,8 @@ export const NothingThatExistsMoves: Story = {
        action's. */
     const changed: string[] = [];
     for (const variant of VARIANTS) {
-      const id = `md ${variant} toggle none`;
-      const chip = canvasElement.querySelector(`[data-pair="${id}"] [data-now] button`)!;
+      const id = `md ${variant} toggle`;
+      const chip = canvasElement.querySelector(`[data-toggle="${variant}"]`)!;
       const before = getComputedStyle(chip).backgroundColor;
       chip.setAttribute("data-check", "hover-toggle");
       await real.commands.realHover('[data-check="hover-toggle"]');

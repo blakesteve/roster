@@ -346,17 +346,16 @@ describe("Chip", () => {
       expect(onClick).not.toHaveBeenCalled();
     });
 
-    it("leaves a toggle, a removable chip and a span without the action's classes", () => {
+    it("leaves a removable chip and a span on one line, with no hover", () => {
       const { container } = render(
         <>
           <Chip>Static</Chip>
-          <Chip onSelectedChange={() => {}}>Toggle</Chip>
           <Chip onRemove={() => {}}>Removable</Chip>
           <Chip onSelectedChange={() => {}} onRemove={() => {}}>Both</Chip>
         </>,
       );
-      expect(container.innerHTML).not.toMatch(/whitespace-normal|wrap-anywhere|hover:bg|1lh/);
-      expect(container.innerHTML.match(/whitespace-nowrap/g)).toHaveLength(4);
+      expect(container.innerHTML).not.toMatch(/whitespace-normal|wrap-anywhere|hover:bg|1lh|\u200B/);
+      expect(container.innerHTML.match(/whitespace-nowrap/g)).toHaveLength(3);
     });
 
     it("stays a toggle or a removable chip when onClick comes with one", () => {
@@ -368,6 +367,41 @@ describe("Chip", () => {
       );
       expect(screen.getByRole("button", { name: "Toggle" })).toHaveAttribute("aria-pressed", "false");
       expect(screen.getByText("Removable").tagName).toBe("SPAN");
+    });
+  });
+
+  describe("a toggle", () => {
+    it("wraps its label, with the action's corners and no hover", () => {
+      render(<Chip onSelectedChange={() => {}}>Sandy loam, drains within the hour</Chip>);
+      const button = screen.getByRole("button");
+      expect(button).toHaveAttribute("aria-pressed", "false");
+      expect(button).toHaveClass("rst:whitespace-normal", "rst:wrap-anywhere", "rst:text-left", "rst:items-center");
+      expect(button).not.toHaveClass("rst:whitespace-nowrap", "rst:items-baseline");
+      expect(button.className).toMatch(/supports-\[height:1lh\]:rounded-\[calc\(0\.5lh/);
+      expect(button.className).not.toMatch(/hover:bg/);
+    });
+
+    it("pins its icon to the first line, and keeps it out of the name", () => {
+      render(
+        <Chip onSelectedChange={() => {}} leadingIcon={<svg data-testid="check" />}>
+          Loamy
+        </Chip>,
+      );
+      const slot = screen.getByTestId("check").parentElement!;
+      expect(slot).toHaveAttribute("aria-hidden", "true");
+      expect(slot).toHaveClass("rst:self-start");
+      expect(slot.textContent).toBe("\u200B");
+      expect(screen.getByRole("button", { name: "Loamy" })).toBeInTheDocument();
+    });
+
+    it("keeps a toggle beside a dismiss control on one line", () => {
+      render(
+        <Chip onSelectedChange={() => {}} onRemove={() => {}} leadingIcon={<svg data-testid="check" />}>
+          Loamy
+        </Chip>,
+      );
+      expect(screen.getByTestId("check").parentElement).not.toHaveClass("rst:self-start");
+      expect(screen.getByText("Loamy").closest("span")!.className).toMatch(/whitespace-nowrap/);
     });
   });
 
