@@ -1,5 +1,5 @@
-import { expect, waitFor } from "storybook/test";
 import type { RealInput } from "./real-input";
+import { untilFrame } from "./settle";
 
 /**
  * Readings for the reflow checks: what runs past its container, and every box
@@ -103,7 +103,7 @@ export const wraps = (root: Element) => [...textNodes(root)].some((n) => new Set
 
 export async function at(real: RealInput, width: number, percent: number, dir: "ltr" | "rtl" = "ltr", height = 900) {
   await real.page.viewport(width, height);
-  await waitFor(() => expect(window.innerWidth).toBe(width));
+  await untilFrame(() => window.innerWidth === width, `the viewport at ${width}px`);
   document.documentElement.style.fontSize = percent === 100 ? "" : `${percent}%`;
   document.documentElement.dir = dir;
   await frame();
@@ -175,23 +175,19 @@ export const ALL_MAIN = Object.values(MAIN).join("");
  * button (an "Open" one, or the first in the frame), unless it opened on its
  * first render. Some stories render into `<body>`, outside the frame, and one
  * opens Roster's dialog from inside a dialog of its own ("Open outer", then
- * "Open inner"). Each step waits for what the next one needs, never a set
- * time: on a loaded runner a story can take longer than a frame or two to
- * render. Resolves to why it didn't open, or null once Headless UI's
+ * "Open inner"). Each step waits for what the next one needs, for up to 300
+ * frames, never a set time: on a loaded runner a story can take longer than
+ * a frame or two to render. Resolves to why it didn't open, or null once Headless UI's
  * entrance is over.
  */
 export async function openStoryDialog(): Promise<string | null> {
   const opener = (text: string) => [...document.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent?.trim().startsWith(text));
   const dialogs = () => document.querySelectorAll('[role="dialog"]').length;
   const button = () => opener("Open") ?? document.querySelector<HTMLButtonElement>("[data-reflow] button");
-  const step = async (what: string, ready: () => unknown) => {
-    try {
-      await waitFor(() => expect(ready()).toBeTruthy(), { timeout: 5000 });
-      return null;
-    } catch {
-      return what;
-    }
-  };
+  const step = (what: string, ready: () => unknown) => untilFrame(ready, what).then(
+    () => null,
+    () => what,
+  );
   /* A button inside an inert page takes no click: the story before may have
      left the page inert for a moment as its dialog went. */
   const rendered = await step("the story never rendered, or its button stayed inert", () => dialogs() || (button() && !button()!.closest("[inert]")));

@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { composeStories } from "@storybook/react-vite";
-import { expect, waitFor } from "storybook/test";
+import { expect } from "storybook/test";
 import { Dialog, type DialogProps } from "./Dialog";
 import * as stories from "./Dialog.stories";
 import { realInputOrSkip } from "../../../test/real-input";
+import { untilFrame } from "../../../test/settle";
 import { ALL_MAIN, MAIN, STILL, apart, at, boxes, engine, openStoryDialog, past, restore, twin } from "../../../test/reflow";
 
 /**
@@ -91,11 +92,11 @@ function Cases() {
 
 /* Open, with Headless UI's entrance finished: the panel in place. */
 async function opened() {
-  await waitFor(() => expect(document.querySelector('[role="dialog"] h2')).not.toBeNull());
-  await waitFor(() => expect(document.querySelector('[role="dialog"] [data-enter], [role="dialog"] [data-transition], [role="dialog"][data-transition]')).toBeNull());
+  await untilFrame(() => document.querySelector('[role="dialog"] h2'), "the dialog open");
+  await untilFrame(() => !document.querySelector('[role="dialog"] [data-enter], [role="dialog"] [data-transition], [role="dialog"][data-transition]'), "the entrance over");
 }
 async function closed() {
-  await waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull());
+  await untilFrame(() => !document.querySelector('[role="dialog"]'), "the dialog gone");
 }
 
 export const NothingIsPushed: Story = {

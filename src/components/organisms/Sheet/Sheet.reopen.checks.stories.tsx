@@ -28,35 +28,37 @@ import { realInputOrSkip } from "../../../test/real-input";
  * milliseconds. The set-gaps check keeps the sheet's own timing.
  *
  * - **Opened again in that window, it shows its panel:** the panel there,
- *   focus inside it, within the entrance (280ms) and a frame, and then at
+ *   focus inside it within three frames of the panel showing, and then at
  *   rest on screen, slid all the way in, for a sheet that mounts open and
  *   for one mounted closed and opened later. The window is found, not
  *   guessed: the sheet opens again the moment its panel is down while the
- *   dialog is still there, until it has come four times, for up to 20 tries
- *   or 8s (the story's limit is 15s), and a run in which it never came is a
- *   failure, not a pass. The twin is 5.19.1's Sheet: every one stuck.
+ *   dialog is still there, until it has come four times, for up to 12
+ *   tries, and a run in which it never came is a failure, not a pass. The twin is 5.19.1's Sheet: every one stuck.
  * - **Focus comes back by Sheet's own doing.** Each close takes focus off
  *   first, as Escape and a tap outside do, and Headless UI counts the dialog
  *   open through its leave, so it doesn't focus it again.
  * - **At set gaps too:** opened again 20, 40, 60 and 100ms after that close,
  *   as a page's own reopen is. A try whose entrance was never seen (once in
  *   a WebKit run here; Headless UI skips a transition now and then, as the
- *   older checks find for a leave) is tried again, up to twice.
- *   Each try logs its timeline: whether the dialog was still there, when the
- *   panel showed, when focus came in, when the entrance ended, and the
- *   longest frame. Once in CI, WebKit's focus came 364ms after a reopen,
- *   about when its entrance ends, though Sheet's own focus comes a frame or
- *   two after the panel shows.
+ *   older checks find for a leave) is tried again, up to twice. Focus is in
+ *   within three frames of the panel showing. Each try logs its timeline:
+ *   whether the dialog was still there, and the frame (and ms) the panel
+ *   showed, focus came in and the entrance ended, and the longest frame.
+ *   Once in CI, WebKit's focus came 364ms after a reopen, about when its
+ *   entrance ends, though Sheet's own focus comes a frame or two after the
+ *   panel shows.
  * - **Focus comes in once the panel can take it:** opened again 60ms after
- *   that close with the panel held out of the layout for 120ms, as when
+ *   that close with the panel held out of the layout for 8 frames, as when
  *   Headless UI shows it again later than Sheet's first frame, focus is in
- *   within 60ms of the panel showing. Through 5.34.1, Sheet tried once, on
+ *   within three frames of the panel showing. Through 5.34.1, Sheet tried once, on
  *   the first frame, and a hidden button takes no focus, so it stayed on
  *   `<body>`: 8 tries of 8, in both engines. The likeliest cause of the
  *   364ms try.
  * - **A closed sheet never leaves the page held,** after every close.
  *
- * A try that doesn't come back logs what was there: each part, and focus.
+ * Every bound is in frames or tries, never in milliseconds, so a slow runner
+ * stretches it. A try that doesn't come back logs what was there: each part,
+ * and focus.
  *
  * Checks, not documentation: hidden from the sidebar and the docs page.
  */
@@ -69,8 +71,14 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/* `--roster-sheet-enter-duration`, and a frame. */
-const ENTRANCE_MS = 280 + 17;
+/* Focus is in within this many frames of the panel showing, laid out: Sheet
+   tries each frame, so it lands on the frame the panel can take it or the
+   next, and the reading's own frame adds one. Frames, not milliseconds: a
+   slow runner's frames are longer, so the bound stretches with it. */
+const FOCUS_FRAMES = 3;
+/* How long a reading watches, in frames: past any entrance (280ms is 17
+   frames at 60fps, and fewer when frames are longer). */
+const WATCH_FRAMES = 120;
 
 /* Set by the sheet as it renders, so a check can open and close it at any moment. */
 const sheet = { open: () => {}, close: () => {}, reset: () => {} };
@@ -108,8 +116,9 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const dialog = () => document.querySelector('[role="dialog"]');
 const panel = () => dialog()?.querySelector<HTMLElement>('[data-testid="sheet-panel"]') ?? null;
 const backdrop = () => dialog()?.querySelector<HTMLElement>('[data-testid="sheet-backdrop"]') ?? null;
-/* A part out of the page, or hidden in it: its own leave is over. */
-const down = (part: HTMLElement | null) => !part || !!part.closest("[hidden]") || getComputedStyle(part).display === "none";
+/* A part out of the page, hidden in it, or not laid out: its own leave is
+   over, or it can't take focus yet. */
+const down = (part: HTMLElement | null) => !part || !!part.closest("[hidden]") || getComputedStyle(part).display === "none" || !part.getClientRects().length;
 const panelDown = () => down(panel());
 /* What's there when a reopen hasn't come back. */
 const state = () => {
@@ -126,25 +135,32 @@ const entering = () => {
   return !!p && p.hasAttribute("data-enter") && !p.hasAttribute("data-closed");
 };
 
-type Try = { reopened: boolean; backMs: number | null; slidIn: boolean; heldAfter: boolean; seen?: string };
+type Try = { reopened: boolean; line: Timeline; slidIn: boolean; heldAfter: boolean; seen?: string };
+/* Focus came in, within FOCUS_FRAMES of the panel showing. */
+const inTime = (t: Timeline) => t.shownFrame !== null && t.focusFrame !== null && t.focusFrame - t.shownFrame <= FOCUS_FRAMES;
 
 /**
  * Opens the sheet from its starting state and closes it as its entrance
  * starts, taking focus off first as Escape and a tap outside do. Whether the
- * entrance was seen: if not, it closed at rest a second later.
+ * entrance was seen: if not, it closed at rest WATCH_FRAMES later.
  */
 async function openThenClose(): Promise<boolean> {
   sheet.reset();
-  for (let i = 0; i < 120 && (dialog() || held()); i += 1) await frame();
-  await wait(50);
+  for (let i = 0; i < 240 && (dialog() || held()); i += 1) await frame();
+  await frame();
+  await frame();
   const seen = await new Promise<boolean>((started) => {
     const observer = new MutationObserver(() => {
       if (entering()) finish(true);
     });
-    const timer = setTimeout(() => finish(false), 1000);
+    let left = WATCH_FRAMES;
+    let tick = requestAnimationFrame(function count() {
+      if ((left -= 1) <= 0) finish(false);
+      else tick = requestAnimationFrame(count);
+    });
     function finish(found: boolean) {
       observer.disconnect();
-      clearTimeout(timer);
+      cancelAnimationFrame(tick);
       started(found);
     }
     observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-enter", "data-closed"] });
@@ -155,20 +171,9 @@ async function openThenClose(): Promise<boolean> {
   return seen;
 }
 
-/** Opened again: how long until its panel is there and focus inside it, if within a second. */
-async function backIn(): Promise<number | null> {
-  const at = performance.now();
-  while (performance.now() - at < 1000) {
-    await frame();
-    if (!panelDown() && panel()!.contains(document.activeElement)) return Math.round(performance.now() - at);
-  }
-  return null;
-}
-
 /** Whether the panel comes to rest on screen, slid all the way in, not held at `translate-y-full`. */
 async function slidIn(): Promise<boolean> {
-  const at = performance.now();
-  while (performance.now() - at < 800) {
+  for (let i = 0; i < WATCH_FRAMES; i += 1) {
     await frame();
     const p = panel();
     if (!p || panelDown() || p.matches("[data-closed], [data-enter], [data-transition]")) continue;
@@ -181,14 +186,13 @@ async function slidIn(): Promise<boolean> {
 /** Closed for good: whether the page is still held once the sheet has gone. */
 async function heldOnceGone() {
   sheet.close();
-  const at = performance.now();
-  while ((dialog() || held()) && performance.now() - at < 2000) await frame();
+  for (let i = 0; i < 2 * WATCH_FRAMES && (dialog() || held()); i += 1) await frame();
   return held();
 }
 
 /** Closed as its entrance starts and opened again the moment its panel is down while the dialog stays. */
 async function inTheWindow(): Promise<Try> {
-  if (!(await openThenClose())) return { reopened: false, backMs: null, slidIn: false, heldAfter: await heldOnceGone(), seen: "no entrance" };
+  if (!(await openThenClose())) return { reopened: false, line: none(), slidIn: false, heldAfter: await heldOnceGone(), seen: "no entrance" };
   const reopened = await new Promise<boolean>((done) => {
     const observer = new MutationObserver(() => {
       if (!dialog()) return finish(false);
@@ -197,52 +201,63 @@ async function inTheWindow(): Promise<Try> {
         finish(true);
       }
     });
-    const timer = setTimeout(() => finish(false), 1500);
+    let left = WATCH_FRAMES;
+    let tick = requestAnimationFrame(function count() {
+      if ((left -= 1) <= 0) finish(false);
+      else tick = requestAnimationFrame(count);
+    });
     function finish(found: boolean) {
       observer.disconnect();
-      clearTimeout(timer);
+      cancelAnimationFrame(tick);
       done(found);
     }
     observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden", "style", "class"] });
   });
-  const backMs = reopened ? await backIn() : null;
-  const seen = reopened && backMs === null ? state() : undefined;
-  const slid = reopened && backMs !== null ? await slidIn() : false;
-  return { reopened, backMs, slidIn: slid, heldAfter: await heldOnceGone(), seen };
+  const line = reopened ? await timeline() : none();
+  const seen = reopened && line.focusFrame === null ? state() : undefined;
+  const slid = reopened && line.focusFrame !== null ? await slidIn() : false;
+  return { reopened, line, slidIn: slid, heldAfter: await heldOnceGone(), seen };
 }
 
-/* A reopen's timeline, in ms from the open: whether the dialog was still
-   there (its leave not over) or had gone, when its panel showed, when focus
-   came inside, when the entrance ended, and the longest frame between. */
-type Timeline = { stayed: boolean; shown: number | null; focus: number | null; entered: number | null; longest: number };
+/* A reopen's timeline, in frames from the open (and in ms, for the log
+   only): whether the dialog was still there (its leave not over) or had
+   gone, when its panel showed and was laid out, when focus came inside, when
+   the entrance ended, and the longest frame. */
+type Timeline = {
+  stayed: boolean;
+  shownFrame: number | null;
+  focusFrame: number | null;
+  enteredFrame: number | null;
+  ms: { shown: number | null; focus: number | null; entered: number | null; longest: number };
+};
+const none = (): Timeline => ({ stayed: false, shownFrame: null, focusFrame: null, enteredFrame: null, ms: { shown: null, focus: null, entered: null, longest: 0 } });
 async function timeline(): Promise<Timeline> {
   const at = performance.now();
-  const t: Timeline = { stayed: !!dialog(), shown: null, focus: null, entered: null, longest: 0 };
+  const t: Timeline = { ...none(), stayed: !!dialog() };
   let last = at;
-  while (performance.now() - at < 1000 && (t.focus === null || t.entered === null)) {
+  for (let f = 1; f <= WATCH_FRAMES && (t.focusFrame === null || t.enteredFrame === null); f += 1) {
     await frame();
     const now = performance.now();
-    t.longest = Math.max(t.longest, Math.round(now - last));
+    t.ms.longest = Math.max(t.ms.longest, Math.round(now - last));
     last = now;
     const ms = Math.round(now - at);
     const p = panel();
-    if (t.shown === null && !panelDown()) t.shown = ms;
-    if (t.focus === null && !panelDown() && p!.contains(document.activeElement)) t.focus = ms;
-    if (t.entered === null && t.shown !== null && p && !p.matches("[data-closed], [data-enter], [data-transition]")) t.entered = ms;
+    if (t.shownFrame === null && !panelDown()) [t.shownFrame, t.ms.shown] = [f, ms];
+    if (t.focusFrame === null && !panelDown() && p!.contains(document.activeElement)) [t.focusFrame, t.ms.focus] = [f, ms];
+    if (t.enteredFrame === null && t.shownFrame !== null && p && !p.matches("[data-closed], [data-enter], [data-transition]")) [t.enteredFrame, t.ms.entered] = [f, ms];
   }
   return t;
 }
 
 /** Closed as its entrance starts and opened again `gap` ms after. */
-async function atGap(gap: number): Promise<Try & { line: Timeline }> {
+async function atGap(gap: number): Promise<Try> {
   const entered = await openThenClose();
   await wait(gap);
   sheet.open();
   const line = await timeline();
-  const backMs = line.focus;
-  const seen = !entered ? "no entrance" : backMs === null ? state() : undefined;
-  const slid = backMs !== null ? await slidIn() : false;
-  return { reopened: entered, backMs, slidIn: slid, heldAfter: await heldOnceGone(), seen, line };
+  const seen = !entered ? "no entrance" : line.focusFrame === null ? state() : undefined;
+  const slid = line.focusFrame !== null ? await slidIn() : false;
+  return { reopened: entered, line, slidIn: slid, heldAfter: await heldOnceGone(), seen };
 }
 
 function windowCheck(mountsOpen: boolean): Story {
@@ -250,17 +265,16 @@ function windowCheck(mountsOpen: boolean): Story {
     render: () => <Reopen mountsOpen={mountsOpen} slowBackdrop />,
     play: async () => {
       if (!realInputOrSkip()) return;
-      /* Tried until the window has come four times, for up to 20 tries or
-         8s: a busy machine's long frames can carry the close past where it
-         opens. */
+      /* Tried until the window has come four times, for up to 12 tries: a
+         busy machine's long frames can carry the close past where it opens.
+         A count, not a time, so a slow runner gets as many tries. */
       const tries: Try[] = [];
-      const until = performance.now() + 8000;
-      while (tries.length < 20 && tries.filter((t) => t.reopened).length < 4 && performance.now() < until) tries.push(await inTheWindow());
+      while (tries.length < 12 && tries.filter((t) => t.reopened).length < 4) tries.push(await inTheWindow());
       const reopened = tries.filter((t) => t.reopened);
       console.info(`SHEET REOPEN window, ${mountsOpen ? "mounting open" : "from closed"}: ${JSON.stringify(tries)}`);
       /* A run with no window can't fail, so it doesn't count as a pass. */
       await expect(reopened.length).toBeGreaterThan(0);
-      await expect(reopened.filter((t) => t.backMs === null || t.backMs > ENTRANCE_MS || !t.slidIn)).toEqual([]);
+      await expect(reopened.filter((t) => !inTime(t.line) || !t.slidIn)).toEqual([]);
       await expect(tries.filter((t) => t.heldAfter)).toEqual([]);
     },
   };
@@ -275,6 +289,7 @@ export const OpenedAgainAtSetGaps: Story = {
     if (!realInputOrSkip()) return;
     const backs: Record<number, (number | null)[]> = {};
     const lines: Record<number, Timeline[]> = {};
+    const late: string[] = [];
     const notes: string[] = [];
     const retried: number[] = [];
     const noEntrance: number[] = [];
@@ -291,8 +306,9 @@ export const OpenedAgainAtSetGaps: Story = {
           retried.push(gap);
           t = await atGap(gap);
         }
-        backs[gap].push(t.backMs);
+        backs[gap].push(t.line.focusFrame === null || t.line.shownFrame === null ? null : t.line.focusFrame - t.line.shownFrame);
         lines[gap].push(t.line);
+        if (t.reopened && !inTime(t.line)) late.push(`${gap}ms: ${JSON.stringify(t.line)}`);
         if (t.seen) notes.push(`${gap}ms: ${t.seen}`);
         if (!t.reopened) noEntrance.push(gap);
         if (!t.slidIn) notIn.push(gap);
@@ -300,48 +316,50 @@ export const OpenedAgainAtSetGaps: Story = {
       }
     }
     console.info(
-      `SHEET REOPEN gaps: ${JSON.stringify(backs)} ${JSON.stringify(lines)}${notes.length ? ` ${JSON.stringify(notes)}` : ""}${retried.length ? `, retried ${JSON.stringify(retried)}` : ""}`,
+      `SHEET REOPEN gaps, frames from shown to focus: ${JSON.stringify(backs)} ${JSON.stringify(lines)}${notes.length ? ` ${JSON.stringify(notes)}` : ""}${retried.length ? `, retried ${JSON.stringify(retried)}` : ""}`,
     );
-    const late = Object.entries(backs).filter(([, ms]) => ms.some((m) => m === null || m > ENTRANCE_MS));
     await expect([late, noEntrance, notIn, leftHeld]).toEqual([[], [], [], []]);
   },
 };
 
 /* Closed as its entrance starts and opened again 60ms after, with the panel
-   out of the layout for `ms`, so it can't take focus: as when Headless UI
-   shows it again later than Sheet's first frame. How long until focus is
-   in, if within a second. */
-async function heldHidden(ms: number) {
+   out of the layout for `frames` frames, so it can't take focus: as when
+   Headless UI shows it again later than Sheet's first frame. The timeline
+   from the reopen, so focus is read from the frame the panel shows. */
+async function heldHidden(frames: number) {
   const style = document.createElement("style");
   style.textContent = '[data-testid="sheet-panel"]{display:none!important}';
   const entered = await openThenClose();
   await wait(60);
   document.head.append(style);
   sheet.open();
-  setTimeout(() => style.remove(), ms);
-  const at = performance.now();
-  let focus: number | null = null;
-  while (performance.now() - at < 1000) {
-    await frame();
-    if (!panelDown() && panel()!.contains(document.activeElement)) {
-      focus = Math.round(performance.now() - at);
-      break;
-    }
-  }
+  let left = frames;
+  requestAnimationFrame(function count() {
+    if ((left -= 1) <= 0) style.remove();
+    else requestAnimationFrame(count);
+  });
+  const line = await timeline();
   style.remove();
   const heldAfter = await heldOnceGone();
-  return { entered, focus, heldAfter, end: document.activeElement?.tagName };
+  return { entered, line, heldAfter, end: document.activeElement?.tagName };
 }
+
+/* Held out of the layout for 8 frames: past Sheet's first frame, and far
+   inside the second Sheet keeps trying for. */
+const HELD_FRAMES = 8;
 
 export const FocusComesInOnceThePanelCanTakeIt: Story = {
   render: () => <Reopen mountsOpen />,
   play: async () => {
     if (!realInputOrSkip()) return;
     const tries: Awaited<ReturnType<typeof heldHidden>>[] = [];
-    for (let i = 0; i < 4; i++) tries.push(await heldHidden(120));
-    console.info(`SHEET REOPEN held hidden 120ms: ${JSON.stringify(tries)}`);
-    await expect(tries.filter((t) => t.entered).length).toBeGreaterThan(0);
-    await expect(tries.filter((t) => t.entered && (t.focus === null || t.focus > 120 + 60))).toEqual([]);
+    for (let i = 0; i < 4; i++) tries.push(await heldHidden(HELD_FRAMES));
+    console.info(`SHEET REOPEN held hidden ${HELD_FRAMES} frames: ${JSON.stringify(tries)}`);
+    const entered = tries.filter((t) => t.entered);
+    await expect(entered.length).toBeGreaterThan(0);
+    // The hold took: the panel showed only once it was over.
+    await expect(entered.filter((t) => t.line.shownFrame === null || t.line.shownFrame < HELD_FRAMES)).toEqual([]);
+    await expect(entered.filter((t) => !inTime(t.line))).toEqual([]);
     await expect(tries.filter((t) => t.heldAfter)).toEqual([]);
   },
 };

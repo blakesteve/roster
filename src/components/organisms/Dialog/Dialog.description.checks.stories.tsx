@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { composeStories } from "@storybook/react-vite";
-import { expect, waitFor } from "storybook/test";
+import { expect } from "storybook/test";
 import { Dialog, type DialogProps } from "./Dialog";
 import * as stories from "./Dialog.stories";
 import { realInputOrSkip, type RealInput } from "../../../test/real-input";
+import { untilFrame } from "../../../test/settle";
 import { STILL, apart, at, boxes, engine, frame, openStoryDialog, r2, restore, twin } from "../../../test/reflow";
 
 /**
@@ -51,7 +52,7 @@ const header = () => document.querySelector('[role="dialog"] .rst\\:justify-betw
 const rem = () => parseFloat(getComputedStyle(document.documentElement).fontSize);
 
 async function closed() {
-  await waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull());
+  await untilFrame(() => !document.querySelector('[role="dialog"]'), "the dialog gone");
 }
 
 let canvas: CanvasRenderingContext2D | null = null;
@@ -123,7 +124,7 @@ async function hide() {
 
 async function twiceTheText(real: RealInput) {
   if (!(await real.commands.realTextSize(200))) return false;
-  await waitFor(() => expect(rem()).toBe(32));
+  await untilFrame(() => rem() === 32, `twice the text, at ${rem()}px`);
   await frame();
   await frame();
   return true;
