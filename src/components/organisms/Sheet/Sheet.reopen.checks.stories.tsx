@@ -42,6 +42,18 @@ import { realInputOrSkip } from "../../../test/real-input";
  *   as a page's own reopen is. A try whose entrance was never seen (once in
  *   a WebKit run here; Headless UI skips a transition now and then, as the
  *   older checks find for a leave) is tried again, up to twice.
+ *   Each try logs its timeline: whether the dialog was still there, when the
+ *   panel showed, when focus came in, when the entrance ended, and the
+ *   longest frame. Once in CI, WebKit's focus came 364ms after a reopen,
+ *   about when its entrance ends, though Sheet's own focus comes a frame or
+ *   two after the panel shows.
+ * - **Focus comes in once the panel can take it:** opened again 60ms after
+ *   that close with the panel held out of the layout for 120ms, as when
+ *   Headless UI shows it again later than Sheet's first frame, focus is in
+ *   within 60ms of the panel showing. Through 5.34.1, Sheet tried once, on
+ *   the first frame, and a hidden button takes no focus, so it stayed on
+ *   `<body>`: 8 tries of 8, in both engines. The likeliest cause of the
+ *   364ms try.
  * - **A closed sheet never leaves the page held,** after every close.
  *
  * A try that doesn't come back logs what was there: each part, and focus.
@@ -199,15 +211,38 @@ async function inTheWindow(): Promise<Try> {
   return { reopened, backMs, slidIn: slid, heldAfter: await heldOnceGone(), seen };
 }
 
+/* A reopen's timeline, in ms from the open: whether the dialog was still
+   there (its leave not over) or had gone, when its panel showed, when focus
+   came inside, when the entrance ended, and the longest frame between. */
+type Timeline = { stayed: boolean; shown: number | null; focus: number | null; entered: number | null; longest: number };
+async function timeline(): Promise<Timeline> {
+  const at = performance.now();
+  const t: Timeline = { stayed: !!dialog(), shown: null, focus: null, entered: null, longest: 0 };
+  let last = at;
+  while (performance.now() - at < 1000 && (t.focus === null || t.entered === null)) {
+    await frame();
+    const now = performance.now();
+    t.longest = Math.max(t.longest, Math.round(now - last));
+    last = now;
+    const ms = Math.round(now - at);
+    const p = panel();
+    if (t.shown === null && !panelDown()) t.shown = ms;
+    if (t.focus === null && !panelDown() && p!.contains(document.activeElement)) t.focus = ms;
+    if (t.entered === null && t.shown !== null && p && !p.matches("[data-closed], [data-enter], [data-transition]")) t.entered = ms;
+  }
+  return t;
+}
+
 /** Closed as its entrance starts and opened again `gap` ms after. */
-async function atGap(gap: number): Promise<Try> {
+async function atGap(gap: number): Promise<Try & { line: Timeline }> {
   const entered = await openThenClose();
   await wait(gap);
   sheet.open();
-  const backMs = await backIn();
+  const line = await timeline();
+  const backMs = line.focus;
   const seen = !entered ? "no entrance" : backMs === null ? state() : undefined;
   const slid = backMs !== null ? await slidIn() : false;
-  return { reopened: entered, backMs, slidIn: slid, heldAfter: await heldOnceGone(), seen };
+  return { reopened: entered, backMs, slidIn: slid, heldAfter: await heldOnceGone(), seen, line };
 }
 
 function windowCheck(mountsOpen: boolean): Story {
@@ -239,6 +274,7 @@ export const OpenedAgainAtSetGaps: Story = {
   play: async () => {
     if (!realInputOrSkip()) return;
     const backs: Record<number, (number | null)[]> = {};
+    const lines: Record<number, Timeline[]> = {};
     const notes: string[] = [];
     const retried: number[] = [];
     const noEntrance: number[] = [];
@@ -246,6 +282,7 @@ export const OpenedAgainAtSetGaps: Story = {
     const leftHeld: number[] = [];
     for (const gap of [20, 40, 60, 100]) {
       backs[gap] = [];
+      lines[gap] = [];
       for (let i = 0; i < 2; i += 1) {
         let t = await atGap(gap);
         /* No entrance seen, so nothing was closed early: tried again, up to
@@ -255,6 +292,7 @@ export const OpenedAgainAtSetGaps: Story = {
           t = await atGap(gap);
         }
         backs[gap].push(t.backMs);
+        lines[gap].push(t.line);
         if (t.seen) notes.push(`${gap}ms: ${t.seen}`);
         if (!t.reopened) noEntrance.push(gap);
         if (!t.slidIn) notIn.push(gap);
@@ -262,9 +300,48 @@ export const OpenedAgainAtSetGaps: Story = {
       }
     }
     console.info(
-      `SHEET REOPEN gaps: ${JSON.stringify(backs)}${notes.length ? ` ${JSON.stringify(notes)}` : ""}${retried.length ? `, retried ${JSON.stringify(retried)}` : ""}`,
+      `SHEET REOPEN gaps: ${JSON.stringify(backs)} ${JSON.stringify(lines)}${notes.length ? ` ${JSON.stringify(notes)}` : ""}${retried.length ? `, retried ${JSON.stringify(retried)}` : ""}`,
     );
     const late = Object.entries(backs).filter(([, ms]) => ms.some((m) => m === null || m > ENTRANCE_MS));
     await expect([late, noEntrance, notIn, leftHeld]).toEqual([[], [], [], []]);
+  },
+};
+
+/* Closed as its entrance starts and opened again 60ms after, with the panel
+   out of the layout for `ms`, so it can't take focus: as when Headless UI
+   shows it again later than Sheet's first frame. How long until focus is
+   in, if within a second. */
+async function heldHidden(ms: number) {
+  const style = document.createElement("style");
+  style.textContent = '[data-testid="sheet-panel"]{display:none!important}';
+  const entered = await openThenClose();
+  await wait(60);
+  document.head.append(style);
+  sheet.open();
+  setTimeout(() => style.remove(), ms);
+  const at = performance.now();
+  let focus: number | null = null;
+  while (performance.now() - at < 1000) {
+    await frame();
+    if (!panelDown() && panel()!.contains(document.activeElement)) {
+      focus = Math.round(performance.now() - at);
+      break;
+    }
+  }
+  style.remove();
+  const heldAfter = await heldOnceGone();
+  return { entered, focus, heldAfter, end: document.activeElement?.tagName };
+}
+
+export const FocusComesInOnceThePanelCanTakeIt: Story = {
+  render: () => <Reopen mountsOpen />,
+  play: async () => {
+    if (!realInputOrSkip()) return;
+    const tries: Awaited<ReturnType<typeof heldHidden>>[] = [];
+    for (let i = 0; i < 4; i++) tries.push(await heldHidden(120));
+    console.info(`SHEET REOPEN held hidden 120ms: ${JSON.stringify(tries)}`);
+    await expect(tries.filter((t) => t.entered).length).toBeGreaterThan(0);
+    await expect(tries.filter((t) => t.entered && (t.focus === null || t.focus > 120 + 60))).toEqual([]);
+    await expect(tries.filter((t) => t.heldAfter)).toEqual([]);
   },
 };

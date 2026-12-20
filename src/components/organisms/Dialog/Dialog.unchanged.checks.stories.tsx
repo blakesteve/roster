@@ -112,6 +112,10 @@ const html = () =>
     /* The title's column breaks a word too long for it, after 5.28.0;
        pinned by `Dialog.reflow.checks.stories.tsx`. */
     .replace('<div class="rst:min-w-0 rst:wrap-anywhere">', "<div>")
+    /* A cramped header gives the description the whole row, after 5.34.1;
+       pinned by `Dialog.description.checks.stories.tsx`. */
+    .replace("rst:@container rst:flex", "rst:flex")
+    .replace(" rst:@max-[12rem]:-me-9", "")
     .replace(/-?\d+(\.\d+)?px/g, "#px")
     .replace(/_r_[0-9a-z]+_|[«:]r[0-9a-z]+[»:]/g, "ID");
 
