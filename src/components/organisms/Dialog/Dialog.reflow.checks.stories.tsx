@@ -50,6 +50,14 @@ const CASES: Case[] = [
 ];
 
 
+/* 5.28.0's column, `MAIN.dialog`, with the header no query container too:
+   5.28.0 had none, and in a header under 12rem the description's `-me-9`
+   would otherwise reach the twin, taking 2.25rem off its longest word's
+   least width. On CI's Linux fonts that word, not the title's, sets the
+   column's least width at 320px and 200%, and the twin's close button came
+   to rest on the screen's edge (0px off, from 0.11px). */
+const V528 = `${MAIN.dialog}[role="dialog"] .rst\\:\\@container{container-type:normal}`;
+
 /* The open dialog's panel: the box around its title and close button. */
 const panel = () => document.querySelector('[role="dialog"] button[aria-label]')!.closest(".rst\\:rounded-2xl")!;
 const close = () => document.querySelector('[role="dialog"] button[aria-label]')!;
@@ -95,7 +103,7 @@ export const NothingIsPushed: Story = {
   play: async () => {
     const real = realInputOrSkip();
     if (!real) return;
-    const was = twin(MAIN.dialog);
+    const was = twin(V528);
     const now: string[] = [];
     const before: string[] = [];
     let read = 0;
@@ -150,7 +158,7 @@ export const WordsThatFitBreakWhereTheyDid: Story = {
   play: async () => {
     const real = realInputOrSkip();
     if (!real) return;
-    const was = twin(MAIN.dialog);
+    const was = twin(V528);
     const got: Record<string, string[]> = {};
     try {
       show("words");
@@ -308,7 +316,7 @@ export const AnOrdinaryTitleKeepsTheCloseButtonOnTheScreen: Story = {
     const real = realInputOrSkip();
     if (!real) return;
     await opened();
-    const was = twin(MAIN.dialog);
+    const was = twin(V528);
     const off = () => {
       const c = close().getBoundingClientRect();
       return Math.round(Math.max(0, c.right - window.innerWidth, -c.left) * 100) / 100;
