@@ -169,3 +169,49 @@ export const MAIN = {
   disclosure: "button[aria-expanded] > .rst\\:min-w-0.rst\\:flex-1.rst\\:text-left{min-width:auto}",
 };
 export const ALL_MAIN = Object.values(MAIN).join("");
+
+/**
+ * Opens the dialog of a story just mounted for a reading: by the story's own
+ * button (an "Open" one, or the first in the frame), unless it opened on its
+ * first render. Some stories render into `<body>`, outside the frame, and one
+ * opens Roster's dialog from inside a dialog of its own ("Open outer", then
+ * "Open inner"). Each step waits for what the next one needs, never a set
+ * time: on a loaded runner a story can take longer than a frame or two to
+ * render. Resolves to why it didn't open, or null once Headless UI's
+ * entrance is over.
+ */
+export async function openStoryDialog(): Promise<string | null> {
+  const opener = (text: string) => [...document.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent?.trim().startsWith(text));
+  const dialogs = () => document.querySelectorAll('[role="dialog"]').length;
+  const button = () => opener("Open") ?? document.querySelector<HTMLButtonElement>("[data-reflow] button");
+  const step = async (what: string, ready: () => unknown) => {
+    try {
+      await waitFor(() => expect(ready()).toBeTruthy(), { timeout: 5000 });
+      return null;
+    } catch {
+      return what;
+    }
+  };
+  /* A button inside an inert page takes no click: the story before may have
+     left the page inert for a moment as its dialog went. */
+  const rendered = await step("the story never rendered, or its button stayed inert", () => dialogs() || (button() && !button()!.closest("[inert]")));
+  if (rendered) return rendered;
+  if (!dialogs()) {
+    const b = button()!;
+    const outer = b.textContent!.trim().startsWith("Open outer");
+    b.click();
+    if (outer) {
+      const inner = await step("its outer dialog never offered Open inner", () => opener("Open inner"));
+      if (inner) return inner;
+      opener("Open inner")!.click();
+      const two = await step("its inner dialog never opened", () => dialogs() >= 2);
+      if (two) return two;
+    }
+  }
+  return step(
+    "its dialog never settled open",
+    () =>
+      document.querySelector('[role="dialog"] h2') &&
+      !document.querySelector('[role="dialog"] [data-enter], [role="dialog"] [data-transition], [role="dialog"][data-transition]'),
+  );
+}

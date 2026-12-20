@@ -5,7 +5,7 @@ import { expect, waitFor } from "storybook/test";
 import { Dialog, type DialogProps } from "./Dialog";
 import * as stories from "./Dialog.stories";
 import { realInputOrSkip, type RealInput } from "../../../test/real-input";
-import { STILL, apart, at, boxes, engine, frame, r2, restore, twin } from "../../../test/reflow";
+import { STILL, apart, at, boxes, engine, frame, openStoryDialog, r2, restore, twin } from "../../../test/reflow";
 
 /**
  * A Dialog's description in a cramped header: at 320px with the browser's own
@@ -50,11 +50,6 @@ const CASES: Case[] = [
 const header = () => document.querySelector('[role="dialog"] .rst\\:justify-between') as HTMLElement | null;
 const rem = () => parseFloat(getComputedStyle(document.documentElement).fontSize);
 
-/* Headless UI's entrance over: the panel in place. */
-async function opened() {
-  await waitFor(() => expect(document.querySelector('[role="dialog"]')).not.toBeNull());
-  await waitFor(() => expect(document.querySelector('[role="dialog"] [data-enter], [role="dialog"] [data-transition], [role="dialog"][data-transition]')).toBeNull());
-}
 async function closed() {
   await waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull());
 }
@@ -113,24 +108,13 @@ function Mounted() {
   );
 }
 
-/* Mounts a story, or one of the cases, and opens its dialog: by the story's
-   own button, unless it opens on its first render. One opens Roster's dialog
-   inside another dialog. False if no dialog opened. */
+/* Mounts a story, or one of the cases, and opens its dialog
+   (`openStoryDialog`). Resolves to why it didn't open, or null. */
 async function show(what: string) {
-  const opener = (text: string) => [...document.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent?.trim().startsWith(text));
-  const settle = () => new Promise((r) => setTimeout(r, 50));
   mount(what);
-  await settle();
-  if (!document.querySelector('[role="dialog"]')) (opener("Open") ?? document.querySelector<HTMLButtonElement>("[data-reflow] button"))?.click();
-  await settle();
-  opener("Open inner")?.click();
-  try {
-    await opened();
-    return true;
-  } catch {
-    mount(null);
-    return false;
-  }
+  const why = await openStoryDialog();
+  if (why) mount(null);
+  return why;
 }
 async function hide() {
   mount(null);
@@ -163,8 +147,9 @@ export const NoWordSplitsAtTwiceTheBrowsersText: Story = {
         return;
       }
       for (const what of [...composed.map(([n]) => n), ...CASES.map((c) => `case ${c.key}`)]) {
-        if (!(await show(what))) {
-          unopened.push(what);
+        const why = await show(what);
+        if (why) {
+          unopened.push(`${what}: ${why}`);
           continue;
         }
         for (const [width, dir] of [[320, "ltr"], [375, "ltr"], [320, "rtl"]] as const) {
@@ -215,8 +200,9 @@ async function unchanged(names: string[]) {
   let narrowest = Infinity;
   try {
     for (const name of names) {
-      if (!(await show(name))) {
-        unopened.push(name);
+      const why = await show(name);
+      if (why) {
+        unopened.push(`${name}: ${why}`);
         continue;
       }
       for (const width of [320, 1280]) {
