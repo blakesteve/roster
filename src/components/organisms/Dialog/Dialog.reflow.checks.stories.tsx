@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { composeStories } from "@storybook/react-vite";
-import { expect, waitFor } from "storybook/test";
+import { expect } from "storybook/test";
 import { Dialog, type DialogProps } from "./Dialog";
 import * as stories from "./Dialog.stories";
 import { realInputOrSkip } from "../../../test/real-input";
-import { ALL_MAIN, MAIN, STILL, apart, at, boxes, engine, past, restore, twin } from "../../../test/reflow";
+import { untilFrame } from "../../../test/settle";
+import { ALL_MAIN, MAIN, STILL, apart, at, boxes, engine, openStoryDialog, past, restore, twin } from "../../../test/reflow";
 
 /**
  * Dialog at 320px and 200% text: a word longer than the panel is wide, in the
@@ -50,6 +51,14 @@ const CASES: Case[] = [
 ];
 
 
+/* 5.28.0's column, `MAIN.dialog`, with the header no query container too:
+   5.28.0 had none, and in a header under 12rem the description's `-me-9`
+   would otherwise reach the twin, taking 2.25rem off its longest word's
+   least width. On CI's Linux fonts that word, not the title's, sets the
+   column's least width at 320px and 200%, and the twin's close button came
+   to rest on the screen's edge (0px off, from 0.11px). */
+const V528 = `${MAIN.dialog}[role="dialog"] .rst\\:\\@container{container-type:normal}`;
+
 /* The open dialog's panel: the box around its title and close button. */
 const panel = () => document.querySelector('[role="dialog"] button[aria-label]')!.closest(".rst\\:rounded-2xl")!;
 const close = () => document.querySelector('[role="dialog"] button[aria-label]')!;
@@ -83,11 +92,11 @@ function Cases() {
 
 /* Open, with Headless UI's entrance finished: the panel in place. */
 async function opened() {
-  await waitFor(() => expect(document.querySelector('[role="dialog"] h2')).not.toBeNull());
-  await waitFor(() => expect(document.querySelector('[role="dialog"] [data-enter], [role="dialog"] [data-transition], [role="dialog"][data-transition]')).toBeNull());
+  await untilFrame(() => document.querySelector('[role="dialog"] h2'), "the dialog open");
+  await untilFrame(() => !document.querySelector('[role="dialog"] [data-enter], [role="dialog"] [data-transition], [role="dialog"][data-transition]'), "the entrance over");
 }
 async function closed() {
-  await waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull());
+  await untilFrame(() => !document.querySelector('[role="dialog"]'), "the dialog gone");
 }
 
 export const NothingIsPushed: Story = {
@@ -95,7 +104,7 @@ export const NothingIsPushed: Story = {
   play: async () => {
     const real = realInputOrSkip();
     if (!real) return;
-    const was = twin(MAIN.dialog);
+    const was = twin(V528);
     const now: string[] = [];
     const before: string[] = [];
     let read = 0;
@@ -150,7 +159,7 @@ export const WordsThatFitBreakWhereTheyDid: Story = {
   play: async () => {
     const real = realInputOrSkip();
     if (!real) return;
-    const was = twin(MAIN.dialog);
+    const was = twin(V528);
     const got: Record<string, string[]> = {};
     try {
       show("words");
@@ -221,8 +230,7 @@ async function readBoth(was: ReturnType<typeof twin>) {
 const SIZES = [[320, 100], [768, 100], [1280, 100], [320, 200], [768, 200], [1280, 200]] as const;
 
 /* Each story mounted alone and opened by its own button, unless it opens on
-   its first render. Some render into <body>, outside this frame, and one
-   opens Roster's dialog inside another dialog. */
+   its first render (`openStoryDialog`). */
 async function unchanged(names: string[]) {
   const real = realInputOrSkip();
   if (!real) return;
@@ -230,19 +238,12 @@ async function unchanged(names: string[]) {
   const moved: string[] = [];
   const read: string[] = [];
   const unopened: string[] = [];
-  const opener = (text: string) => [...document.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent?.trim().startsWith(text));
-  const settle = () => new Promise((r) => setTimeout(r, 50));
   try {
     for (const name of names) {
       mountStory(name);
-      await settle();
-      if (!document.querySelector('[role="dialog"]')) (opener("Open") ?? document.querySelector<HTMLButtonElement>("[data-reflow] button"))?.click();
-      await settle();
-      opener("Open inner")?.click();
-      try {
-        await opened();
-      } catch {
-        unopened.push(name);
+      const why = await openStoryDialog();
+      if (why) {
+        unopened.push(`${name}: ${why}`);
         mountStory(null);
         continue;
       }
@@ -261,7 +262,7 @@ async function unchanged(names: string[]) {
     was.remove();
     await restore(real);
   }
-  console.info(`DIALOG UNCHANGED ${engine()} ${names.length} stories; ${read.length} of ${names.length * SIZES.length} readings fit in main's; not at 320px and 200%: ${names.filter((n) => !read.includes(`320 200% ${n}`)).join(", ")}; moved: ${moved.join("; ") || "none"}`);
+  console.info(`DIALOG UNCHANGED ${engine()} ${names.length} stories; ${read.length} of ${names.length * SIZES.length} readings fit in main's; not at 320px and 200%: ${names.filter((n) => !read.includes(`320 200% ${n}`)).join(", ")}; moved: ${moved.join("; ") || "none"}; unopened: ${unopened.join("; ") || "none"}`);
   // Every story opens a dialog and is read at 1,280px and 100% at least.
   await expect(unopened).toEqual([]);
   await expect(read.filter((r) => r.startsWith("1280 100% ")).length).toBe(names.length);
@@ -308,7 +309,7 @@ export const AnOrdinaryTitleKeepsTheCloseButtonOnTheScreen: Story = {
     const real = realInputOrSkip();
     if (!real) return;
     await opened();
-    const was = twin(MAIN.dialog);
+    const was = twin(V528);
     const off = () => {
       const c = close().getBoundingClientRect();
       return Math.round(Math.max(0, c.right - window.innerWidth, -c.left) * 100) / 100;

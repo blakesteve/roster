@@ -1,8 +1,9 @@
 import { useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, waitFor } from "storybook/test";
+import { expect } from "storybook/test";
 import { Dialog, type DialogProps } from "./Dialog";
 import { realInputOrSkip } from "../../../test/real-input";
+import { untilFrame } from "../../../test/settle";
 
 /**
  * Dialog with none of its newer options set, pinned to 5.16.0's build, in
@@ -112,6 +113,10 @@ const html = () =>
     /* The title's column breaks a word too long for it, after 5.28.0;
        pinned by `Dialog.reflow.checks.stories.tsx`. */
     .replace('<div class="rst:min-w-0 rst:wrap-anywhere">', "<div>")
+    /* A cramped header gives the description the whole row, after 5.34.1;
+       pinned by `Dialog.description.checks.stories.tsx`. */
+    .replace("rst:@container rst:flex", "rst:flex")
+    .replace(" rst:@max-[12rem]:-me-9", "")
     .replace(/-?\d+(\.\d+)?px/g, "#px")
     .replace(/_r_[0-9a-z]+_|[«:]r[0-9a-z]+[»:]/g, "ID");
 
@@ -152,6 +157,7 @@ const where = () => {
   return `${inside}: ${el.tagName.toLowerCase()} ${el.getAttribute("aria-label") ?? el.textContent?.trim()}${el.hasAttribute("data-key-focus") ? " (marked)" : ""}`;
 };
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const frame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
 const chromium = () => /Chrome/.test(navigator.userAgent);
 
 /* Every transition on the page run to its end, and the styles holding still
@@ -173,9 +179,9 @@ async function still() {
 /* Open: in the page, settled, with focus inside. A positive end state, not
    "nothing animating", which is also true before the entrance starts. */
 async function settledOpen() {
-  await waitFor(() => expect(dialog()).not.toBeNull());
-  await waitFor(() => expect(dialog()!.contains(document.activeElement)).toBe(true));
-  await waitFor(() => expect(document.querySelector("#headlessui-portal-root [data-enter], #headlessui-portal-root [data-transition]")).toBeNull());
+  await untilFrame(dialog, "the dialog open");
+  await untilFrame(() => dialog()!.contains(document.activeElement), "focus in the dialog");
+  await untilFrame(() => !document.querySelector("#headlessui-portal-root [data-enter], #headlessui-portal-root [data-transition]"), "the entrance over");
   await still();
 }
 
@@ -329,7 +335,8 @@ async function readEveryCase(group: Group): Promise<Pinned | null> {
          here (the dev stylesheet's nested hover media), so there this reads as
          at rest; Chromium's is the hovered one. */
       await real.commands.realHover('[role="dialog"] button[aria-label="Close dialog"]');
-      await wait(250);
+      await frame();
+      await frame();
       await still();
       now.hovered[c.key] = await read();
       await real.commands.realHover("body", { fx: 0.99, fy: 0.99 });
@@ -338,13 +345,15 @@ async function readEveryCase(group: Group): Promise<Pinned | null> {
       /* Tab around inside: the trap brings it back to the start. */
       for (let i = 0; i < 4; i++) {
         await real.commands.realPress([tab]);
-        await wait(150);
+        await frame();
+        await frame();
+        await still();
         now.walk.push(`${c.key} ${tab === "Tab" ? "Tab" : "Alt+Tab"}: ${where()} | ${await digest(look(document.activeElement!))}`);
         raw.push(`${c.key} step ${i + 1} ${where()}: ${look(document.activeElement!)}`);
       }
 
       await real.commands.realPress(["Escape"]);
-      await waitFor(() => expect(dialog()).toBeNull());
+      await untilFrame(() => !dialog(), "the dialog gone");
       await still();
       now.walk.push(`${c.key} closed: ${where()}`);
     }

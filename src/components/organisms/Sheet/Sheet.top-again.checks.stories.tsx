@@ -1,10 +1,11 @@
 import { useRef, useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, waitFor } from "storybook/test";
+import { expect } from "storybook/test";
 import { Sheet } from "./Sheet";
 import { Dialog } from "../Dialog/Dialog";
 import { PageRegions } from "../../../test/PageRegions";
 import { realInputOrSkip } from "../../../test/real-input";
+import { untilFrame } from "../../../test/settle";
 
 /**
  * A sheet opened from another overlay, closed while that overlay is still
@@ -23,9 +24,11 @@ import { realInputOrSkip } from "../../../test/real-input";
  *
  * - **Closed during the leave, focus stays on Report,** by Escape and by
  *   Report's Close. The leave is held open (a 3s `data-leave` duration on
- *   the table's panel), and the check confirms the table's sheet was still
- *   there, leaving, when Report closed, so the race is in the check rather
- *   than in a wait. The twin is `main`, where focus ends on Close.
+ *   the table's panel), and the check waits until the table's sheet is
+ *   leaving before Report closes, so the race is in the check rather than
+ *   in a wait. If Headless UI skips the leave, there is no race, and the
+ *   scenario runs again, up to three times. The twin is `main`, where focus
+ *   ends on Close.
  * - **Closed after the leave, focus stays on Report,** as it always did.
  *   The table's sheet opens fresh, its Close takes focus, and the app's
  *   give-back moves it on.
@@ -96,7 +99,7 @@ function Table({ outer, hold }: { outer: Outer; hold: boolean }) {
 }
 
 const named = (name: string) => [...document.querySelectorAll('[role="dialog"]')].find((d) => d.querySelector("h2")?.textContent === name) ?? null;
-const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const frame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
 const where = () => {
   const el = document.activeElement as HTMLElement | null;
   if (!el || el === document.body) return "body";
@@ -113,33 +116,60 @@ function check(outer: Outer, way: Way, during: boolean): Story {
       const real = realInputOrSkip();
       if (!real) return;
       await real.page.viewport(375, 700);
-      await real.commands.realClick('[data-check="open-table"]');
-      /* A fresh open: a Sheet's Close, the ruled default; a Dialog's own. */
-      await waitFor(() => expect(where()).toMatch(outer === "sheet" ? /^Close in Table$/ : / in Table$/));
-      await real.commands.realClick('[data-check="report"]');
-      await waitFor(() => expect(where()).toBe("Close in Report"));
       const panel = () => named("Table")?.querySelector("[data-leave]") ?? null;
-      if (!during) await waitFor(() => expect(named("Table")).toBeNull(), { timeout: 3000 });
-      /* The race, held: the table's sheet is still there and leaving. */
-      const leaving = !!panel();
+      /* The race, held: the table's sheet still there and leaving when
+         Report closes. Its leave starts a frame or so after Report takes
+         focus, so the check waits for it; and now and then Headless UI skips
+         a transition outright, which leaves no race to check, so then the
+         scenario runs again from the start (`misses` counts those). */
+      let leaving = false;
+      let misses = 0;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        await real.commands.realClick('[data-check="open-table"]');
+        /* A fresh open: a Sheet's Close, the ruled default; a Dialog's own. */
+        await untilFrame(() => (outer === "sheet" ? /^Close in Table$/ : / in Table$/).test(where()), `focus in Table, at ${where()}`);
+        await real.commands.realClick('[data-check="report"]');
+        await untilFrame(() => where() === "Close in Report", `focus on Report's Close, at ${where()}`);
+        if (!during) {
+          await untilFrame(() => !named("Table"), "the table's sheet gone");
+          leaving = !!panel();
+          break;
+        }
+        /* Its leave starts within a frame or two; 30 frames is far past
+           that on any runner. */
+        leaving = await untilFrame(panel, "the table's leave", 30).then(
+          () => true,
+          () => false,
+        );
+        if (leaving) break;
+        misses += 1;
+        /* Back to the start: Report closed (which opens the table's sheet
+           again), then the table's, and nothing left open. */
+        while (named("Report") || named("Table")) {
+          await real.commands.realPress(["Escape"]);
+          await untilFrame(() => !document.querySelector('[role="dialog"] [data-enter], [role="dialog"] [data-leave]'), "the sheets at rest", 600);
+          await frame();
+          await frame();
+        }
+      }
       if (way === "Escape") await real.commands.realPress(["Escape"]);
       else {
         const close = named("Report")!.querySelector<HTMLElement>('button[aria-label="Close"]')!;
         close.setAttribute("data-close-report", "");
         await real.commands.realClick("[data-close-report]");
       }
-      /* Report gone, then long enough for any focus that's coming. */
+      /* Report gone, then 25 frames more for any focus that's coming. Counted
+         in frames, so a slow runner waits as long in its own terms. */
       const trail: string[] = [];
-      const t0 = performance.now();
-      while (named("Report") && performance.now() - t0 < 5000) {
+      for (let i = 0; i < 600 && named("Report"); i++) {
         trail.push(where());
-        await wait(16);
+        await frame();
       }
       for (let i = 0; i < 25; i++) {
         trail.push(where());
-        await wait(16);
+        await frame();
       }
-      const log = JSON.stringify({ outer, way, during, leaving, end: where(), trail: trail.filter((f, i) => f !== trail[i - 1]) });
+      const log = JSON.stringify({ outer, way, during, leaving, misses, end: where(), trail: trail.filter((f, i) => f !== trail[i - 1]) });
       console.info(`TOP AGAIN ${log}`);
       await expect(leaving, log).toBe(during);
       await expect(!!named("Table"), log).toBe(true);

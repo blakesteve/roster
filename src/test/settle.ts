@@ -42,3 +42,17 @@ export async function heldOff(el: Element) {
   await frame();
   await settled(el);
 }
+
+/**
+ * Waits until `ready()` is truthy, checked once a frame, for up to `frames`
+ * frames, and resolves to how many frames it took. A bound in frames, not
+ * milliseconds: a slow runner's frames are longer, so it stretches with the
+ * runner, as a set time doesn't. Rejects naming `what`.
+ */
+export async function untilFrame(ready: () => unknown, what: string, frames = 300): Promise<number> {
+  for (let i = 0; i <= frames; i++) {
+    if (ready()) return i;
+    await frame();
+  }
+  throw new Error(`${what}: not within ${frames} frames`);
+}

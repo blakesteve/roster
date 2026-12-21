@@ -396,15 +396,26 @@ const Sheet = ({
 
      It is also all that puts focus back in a sheet opened again before its
      leave ended: Headless UI counts the dialog open through the leave, so its
-     own initial focus doesn't run again. Keep it for every pointer. */
+     own initial focus doesn't run again. Keep it for every pointer.
+
+     Tried each frame until focus is inside, for up to a second, not once.
+     Opened again after its leave, the panel is hidden until Headless UI
+     shows it, and a hidden button takes no focus: tried once and too soon,
+     nothing else brought focus in, and it stayed on `<body>`. */
   React.useEffect(() => {
     if (!open) return;
-    const frame = requestAnimationFrame(() => {
+    const until = performance.now() + 1000;
+    let frame = 0;
+    const tryFocus = () => {
       const panel = panelRef.current;
       const active = document.activeElement;
-      if (!panel || (active && panel.contains(active))) return;
+      if (panel && active && panel.contains(active)) return;
       (initialFocus?.current ?? closeRef.current)?.focus();
-    });
+      const now = document.activeElement;
+      if (panel && now && panel.contains(now)) return;
+      if (performance.now() < until) frame = requestAnimationFrame(tryFocus);
+    };
+    frame = requestAnimationFrame(tryFocus);
     return () => cancelAnimationFrame(frame);
   }, [open, initialFocus]);
 

@@ -402,7 +402,11 @@ const Dialog = ({
                     className,
                   )}
                 >
-                  <div className="rst:flex rst:items-start rst:justify-between">
+                  {/* A query container, so a cramped header can give the
+                      description the whole row (below). Its width is the
+                      panel's, never its content's, so containing it moves
+                      nothing. */}
+                  <div className="rst:@container rst:flex rst:items-start rst:justify-between">
                     {/* A word too long for this column, a name or a link,
                         breaks inside the title or the description, rather
                         than setting the column's least width and pushing the
@@ -415,8 +419,22 @@ const Dialog = ({
                       <DialogTitle as="h2" className={titleHidden ? "rst:sr-only" : cn(titleVariants())}>
                         {title}
                       </DialogTitle>
+                      {/* In a header under 12rem wide (a phone at large
+                          text: 320px from 125%, 390px from 150%, any phone
+                          at 200%),
+                          the description runs on under the close button,
+                          across the whole row, instead of sharing the
+                          column with the title, which there leaves it too
+                          few letters a line and splits its words. `-me-9`
+                          is the close button's column: its `ml-4` and its
+                          20px box. The title's 24px line clears that box, so
+                          the description starts below it; with the title
+                          hidden it wouldn't, so it keeps its column. At
+                          12rem and wider nothing changes, and a 320px screen
+                          at 100% gives the header 12.9rem at `full` and
+                          14.9rem at every other size. */}
                       {description && (
-                        <p className={cn(descriptionVariants())}>{description}</p>
+                        <p className={cn(descriptionVariants(), !titleHidden && "rst:@max-[12rem]:-me-9")}>{description}</p>
                       )}
                     </div>
 

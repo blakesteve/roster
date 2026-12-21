@@ -227,7 +227,9 @@ export const realTouchSwipe: BrowserCommand<
  * protocol. Not a bigger `html { font-size }`: this one moves `rem` and the
  * `em` in media queries alike, as the setting does. Returns false, changing
  * nothing, where the browser has no such protocol (WebKit), so a check can
- * say what it skipped. 100 puts the default back.
+ * say what it skipped. 100 puts the default back. The size holds only until
+ * the page next navigates, since the session that set it detaches: a check
+ * that navigates after setting it reads 100% again.
  */
 export const realTextSize: BrowserCommand<[percent: number]> = async (context, percent) => {
   let session;
