@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, waitFor } from "storybook/test";
+import { expect } from "storybook/test";
 import { Dialog } from "./Dialog";
 import { Toaster } from "../../molecules/Toast/Toaster";
 import { toast } from "../../molecules/Toast/toast-api";
 import { PageRegions } from "../../../test/PageRegions";
 import { realInputOrSkip } from "../../../test/real-input";
+import { untilFrame } from "../../../test/settle";
 
 /**
  * A Dialog opened from a button in a toast, in Roster's own `Toaster`, which
@@ -18,7 +19,7 @@ import { realInputOrSkip } from "../../../test/real-input";
  * - **Focus ends in B** once A has left, past its give-back. Through 5.19.3
  *   A's give-back found its opener live in the toast and moved focus out of B
  *   onto it.
- * - **Every focus move is recorded** from A's close to 300ms past its unmount,
+ * - **Every focus move is recorded** from A's close to 20 frames past its unmount,
  *   so a move through the opener on the way shows even when focus ends in B:
  *   a `focusin` listener sees what a person doesn't. **It does move through
  *   it, pinned as it is:** once focus is in B, Headless UI's give-back puts
@@ -29,7 +30,9 @@ import { realInputOrSkip } from "../../../test/real-input";
  *   (Chromium's click on a button in A focuses it first, so a move to A may
  *   come before.)
  *
- * Three tries a way.
+ * Three tries a way. Every wait is counted in frames, never in milliseconds,
+ * so a slow runner stretches it: up to 300 frames for each step to happen,
+ * and fixed counts of frames for the settles between them.
  *
  * Checks, not documentation: hidden from the sidebar and the docs page.
  */
@@ -42,8 +45,13 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+const frames = async (n: number) => {
+  for (let f = 0; f < n; f += 1) await frame();
+};
+/* Whatever in the portal is still entering or leaving, for a wait's message. */
+const moving = () => document.querySelector<HTMLElement>("#headlessui-portal-root [data-enter], #headlessui-portal-root [data-transition]");
+const stateOf = (el: HTMLElement | null) => (el ? `${el.getAttribute("role") ?? el.tagName.toLowerCase()} ${[...el.attributes].map((a) => a.name).filter((n) => n.startsWith("data-")).join(" ")}` : "nothing");
 
 /* Set as the story renders, so the toast's button can reach it. */
 const page = { openA: () => {}, closeA: () => {} };
@@ -103,13 +111,13 @@ function check(way: Way): Story {
     play: async () => {
       const real = realInputOrSkip();
       if (!real) return;
-      await waitFor(() => expect(opener()).not.toBeNull());
+      await untilFrame(() => opener(), "the toast's opener renders");
       const tries: { moves: string[]; ends: string }[] = [];
       for (let i = 0; i < 3; i += 1) {
         await real.commands.realClick('[data-check="toast-opener"]');
-        await waitFor(() => expect(named("A")?.contains(document.activeElement)).toBe(true));
-        await waitFor(() => expect(document.querySelector("#headlessui-portal-root [data-enter], #headlessui-portal-root [data-transition]")).toBeNull());
-        await wait(60);
+        await untilFrame(() => named("A")?.contains(document.activeElement), `try ${i + 1}: focus is in A, on ${where(document.activeElement)}`);
+        await untilFrame(() => !moving(), `try ${i + 1}: A's entrance ends, still moving: ${stateOf(moving())}`);
+        await frames(4);
 
         const moves: string[] = [];
         const record = (event: FocusEvent) => moves.push(where(event.target));
@@ -122,18 +130,17 @@ function check(way: Way): Story {
           /* The corner of the viewport, outside the panel. */
           else if (way === "the backdrop") await real.commands.realClick('[data-probe="a"]', { fx: 0.03, fy: 0.03 });
           else await real.commands.realClick('[data-probe="a"] [data-check="go"]');
-          await waitFor(() => expect(named("A")).toBeNull(), { timeout: 3000 });
+          await untilFrame(() => !named("A"), `try ${i + 1}: A unmounts`);
           /* Past A's give-back, a microtask after its unmount. */
-          await wait(300);
+          await frames(20);
         } finally {
           document.removeEventListener("focusin", record, true);
         }
         tries.push({ moves, ends: where(document.activeElement) });
 
         await real.commands.realPress(["Escape"]);
-        await waitFor(() => expect(named("B")).toBeNull(), { timeout: 3000 });
-        for (let f = 0; f < 3; f += 1) await frame();
-        await wait(150);
+        await untilFrame(() => !named("B"), `try ${i + 1}: B unmounts`);
+        await frames(12);
       }
       console.info(`DIALOG TOAST OPENER ${way}: ${JSON.stringify(tries)}`);
       await expect([...new Set(tries.map((t) => t.ends))]).toEqual(["in B"]);
