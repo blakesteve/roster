@@ -65,24 +65,51 @@ jobs:
     # about two and a half times its whole healthy run with the image pull.
     # Re-baseline from fresh runs when a step outgrows its ceiling.
     timeout-minutes: 50
+    # A pull request that changes only the version, as a release PR does,
+    # skips the install and the suite (scripts/release-only.mjs): the root
+    # `version` of package.json and package-lock.json and the lockfile's
+    # `packages[""].version`, and nothing else, compared as JSON. Any other
+    # change runs everything, and so does every push to main. The job itself
+    # always runs and reports, since "Storybook Tests" is a required check and
+    # one that never reports blocks the merge: no job-level `if` or
+    # `paths-ignore` here.
 
     steps:
+      # Two commits deep: a pull request checks out its merge commit, whose
+      # first parent is the base, so the PR's own change is HEAD^1 to HEAD.
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
 
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
           cache: "npm"
 
+      - name: Decide whether the suite runs
+        id: scope
+        if: github.event_name == 'pull_request'
+        timeout-minutes: 1
+        # The container runs as root over a checkout the runner's user owns,
+        # which git refuses as "dubious ownership" until it's marked safe:
+        # checkout marks it in a HOME of its own that this step doesn't see.
+        # Unread, the diff runs the suite, so this is what lets a skip happen.
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          node scripts/release-only.mjs HEAD^1 HEAD
+
       - name: Install dependencies
+        if: steps.scope.outputs.skip != 'true'
         timeout-minutes: 3
         run: npm ci
 
       - name: Run Storybook tests
+        if: steps.scope.outputs.skip != 'true'
         timeout-minutes: 4
         run: npx vitest run --project storybook
 
       - name: Run Storybook tests under reduced motion
+        if: steps.scope.outputs.skip != 'true'
         timeout-minutes: 3
         run: npx vitest run --project storybook-reduced-motion
 
@@ -91,11 +118,13 @@ jobs:
       # because they need the page's one mouse and one viewport to themselves.
       # They run in Chromium and in WebKit, where pointer and scroll differ.
       - name: Run Storybook tests with real input
+        if: steps.scope.outputs.skip != 'true'
         timeout-minutes: 45
         run: npx vitest run --project storybook-real-input
 
       # In a browser whose main pointer is a finger.
       - name: Run Storybook tests on a touch screen
+        if: steps.scope.outputs.skip != 'true'
         timeout-minutes: 4
         run: npx vitest run --project storybook-touch
 
@@ -103,6 +132,7 @@ jobs:
       # Last, and alone: beside other story files the page didn't answer the
       # DevTools protocol in time.
       - name: Run accessibility-tree checks
+        if: steps.scope.outputs.skip != 'true'
         timeout-minutes: 2
         run: npx vitest run --project storybook-ax-tree
 
