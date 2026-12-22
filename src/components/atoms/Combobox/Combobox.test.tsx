@@ -232,6 +232,13 @@ describe("Combobox", () => {
       await screen.findByRole("listbox");
       expect(document.documentElement.style.overflow).not.toBe("hidden");
     });
+
+    /* Through 5.34.2 it was named by the toggle: "Show options for Time zone". */
+    it("is named by the field's label, not by the toggle", async () => {
+      render(<Combobox label="Time zone" options={options} value={null} onChange={() => {}} />);
+      open();
+      expect(await screen.findByRole("listbox", { name: "Time zone" })).toBeInTheDocument();
+    });
   });
 
   describe("the toggle's name", () => {

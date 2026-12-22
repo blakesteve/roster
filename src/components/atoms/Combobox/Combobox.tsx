@@ -147,6 +147,9 @@ const Combobox = ({
      `aria-label` names it only where there's no `label`. */
   const { "aria-label": ariaLabel, "aria-labelledby": ariaLabelledBy, ...fieldProps } = withoutInvalidProps(props);
   const name = label ?? ariaLabel;
+  /* The list's name points here. Headless UI names an open list by its
+     toggle, and the toggle's name is "Show options for" the field's. */
+  const labelId = React.useId();
   const filtered = filter(options, query);
   const selected = options.find((o) => o.value === value) ?? null;
 
@@ -157,7 +160,7 @@ const Combobox = ({
       {...fieldProps}
     >
       {label && (
-        <Label className="rst:block rst:text-sm rst:font-medium rst:text-[var(--roster-control-text)] rst:text-left">
+        <Label id={labelId} className="rst:block rst:text-sm rst:font-medium rst:text-[var(--roster-control-text)] rst:text-left">
           {label}
         </Label>
       )}
@@ -249,11 +252,12 @@ const Combobox = ({
             afterLeave={() => setQuery("")}
           >
             <ComboboxOptions
-              /* Named by the field, as Select's list is: with no `label`,
-                 Headless UI names it by the toggle, "Show options for Time
-                 zone", where the field's name is "Time zone". */
+              /* Named by the field, as Select's list is: by a caller's
+                 `aria-labelledby`, then the `label`, then the `aria-label`.
+                 Left to Headless UI it was named by the toggle, "Show options
+                 for Time zone", where the field's name is "Time zone". */
               as={DescribedDiv}
-              callerLabelledBy={ariaLabelledBy}
+              callerLabelledBy={ariaLabelledBy ?? (label ? labelId : undefined)}
               callerLabel={label ? undefined : ariaLabel}
               anchor={POPUP_ANCHOR}
               /* Not modal. Headless UI's default makes the rest of the page
