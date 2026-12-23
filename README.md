@@ -3798,6 +3798,14 @@ browser or system library is installed from Ubuntu's mirrors. Bumping
 they match. Every job and test step has a time limit, so a stall fails with
 GitHub's "has timed out" message instead of running for hours.
 
+A pull request that changes only the version, as a release PR does, skips the
+Storybook suite: `scripts/release-only.mjs` compares `package.json` and
+`package-lock.json` as JSON with their root `version` and the lockfile's
+`packages[""].version` taken out, and any other change, in those files or any
+other, runs everything. The job still runs and reports success, since it is a
+required check, and its log says which way it went and why. Pushes to `main`
+always run the whole suite.
+
 Three guards are worth knowing about, because the bugs they catch cannot be
 reproduced from inside this repo.
 
