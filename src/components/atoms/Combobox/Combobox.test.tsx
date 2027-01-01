@@ -374,4 +374,95 @@ describe("Combobox", () => {
       expect(button.className).not.toMatch(/rst:(min-|max-)?h-/);
     });
   });
+
+  /* For an app that searches for its options itself, on a server say. */
+  describe("searching", () => {
+    const members = [
+      { value: "alice", label: "alice", badge: "Friend" },
+      { value: "alan", label: "alan" },
+    ];
+
+    it("hands each change to onInputChange, and filters nothing itself", async () => {
+      const onInputChange = vi.fn();
+      render(<Combobox label="Invite" options={members} value={null} onChange={() => {}} onInputChange={onInputChange} />);
+      type("zz");
+      expect(onInputChange).toHaveBeenLastCalledWith("zz");
+      /* Neither matches "zz", and both are shown: the app's results. */
+      const list = await screen.findByRole("listbox");
+      expect(within(list).getAllByRole("option")).toHaveLength(2);
+    });
+
+    it("still filters with a filter passed beside onInputChange", async () => {
+      render(
+        <Combobox label="Invite" options={members} value={null} onChange={() => {}} onInputChange={() => {}} filter={(all, q) => all.filter((o) => o.label.startsWith(q))} />,
+      );
+      type("ali");
+      const list = await screen.findByRole("listbox");
+      expect(within(list).getAllByRole("option")).toHaveLength(1);
+      expect(within(list).getByRole("option", { name: "alice, Friend" })).toBeInTheDocument();
+    });
+
+    it("names an option by its label and badge, and fills the input with the label alone", async () => {
+      const onChange = vi.fn();
+      render(<Combobox label="Invite" options={members} value={null} onChange={onChange} />);
+      open();
+      expect(await screen.findByRole("option", { name: "alice, Friend" })).toBeInTheDocument();
+      expect(screen.getByRole("option", { name: "alan" })).toBeInTheDocument();
+      cleanup();
+      render(<Combobox label="Invite" options={members} value="alice" onChange={onChange} />);
+      expect(screen.getByRole("combobox")).toHaveValue("alice");
+    });
+
+    it("says it's searching in the list, not that nothing matched, and marks it busy", async () => {
+      render(<Combobox label="Invite" options={[]} value={null} onChange={() => {}} onInputChange={() => {}} loading />);
+      type("al");
+      const list = await screen.findByRole("listbox");
+      expect(list).toHaveAttribute("aria-busy", "true");
+      expect(within(list).getByRole("option")).toHaveTextContent("Searching…");
+      expect(within(list).queryByText("No matches")).toBeNull();
+    });
+
+    it("announces the search, then what it found, politely", async () => {
+      const props = { label: "Invite", value: null, onChange: () => {}, onInputChange: () => {} };
+      const { rerender } = render(<Combobox {...props} options={[]} loading={false} />);
+      const status = screen.getByRole("status");
+      expect(status).toHaveTextContent(/^$/);
+      rerender(<Combobox {...props} options={[]} loading />);
+      expect(status).toHaveTextContent("Searching…");
+      rerender(<Combobox {...props} options={members} loading={false} />);
+      expect(status).toHaveTextContent("2 results");
+      rerender(<Combobox {...props} options={[]} loading />);
+      rerender(<Combobox {...props} options={[]} loading={false} emptyMessage="Nobody by that name" />);
+      expect(status).toHaveTextContent("Nobody by that name");
+    });
+
+    it("takes its words from labels", async () => {
+      const props = { label: "Invite", value: null, onChange: () => {}, onInputChange: () => {}, labels: { searching: "Recherche…", results: (n: number) => `${n} résultats` } };
+      const { rerender } = render(<Combobox {...props} options={[]} loading={false} />);
+      rerender(<Combobox {...props} options={[]} loading />);
+      expect(screen.getByRole("status")).toHaveTextContent("Recherche…");
+      rerender(<Combobox {...props} options={members} loading={false} />);
+      expect(screen.getByRole("status")).toHaveTextContent("2 résultats");
+    });
+
+    it("has no status in a field that doesn't search", () => {
+      render(<Combobox label="Time zone" options={options} value={null} onChange={() => {}} />);
+      expect(screen.queryByRole("status")).toBeNull();
+    });
+
+    it("empties the input after a pick when the app keeps the value at null, and says so", async () => {
+      const onInputChange = vi.fn();
+      const onChange = vi.fn();
+      render(<Combobox label="Invite" options={members} value={null} onChange={onChange} onInputChange={onInputChange} />);
+      type("al");
+      await screen.findByRole("listbox");
+      /* The first option is active as the list opens; one down is alan. */
+      fireEvent.keyDown(screen.getByRole("combobox"), { key: "ArrowDown" });
+      fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter" });
+      expect(onChange).toHaveBeenLastCalledWith("alan");
+      await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
+      expect(screen.getByRole("combobox")).toHaveValue("");
+      await waitFor(() => expect(onInputChange).toHaveBeenLastCalledWith(""));
+    });
+  });
 });
