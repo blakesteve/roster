@@ -1438,6 +1438,39 @@ look like oversights until you know why:
   the pointer cursor, as `Menu`'s items do (a disabled one, `not-allowed`).
   A focused row keeps its tint and adds an inset `--roster-ring`, which is
   what reaches 3:1 against the panel ([Focus](#focus)).
+
+### A Combobox that searches
+
+Since 5.35.0 `Combobox` can hand what's typed to your own search, on a server
+say, instead of filtering its `options` itself:
+
+```tsx
+<Combobox
+  label="Invite members"
+  options={results}            // your search's results, shown as given
+  value={null}                 // held at null: each pick empties the field
+  onChange={(value) => value !== null && addInvite(value)}
+  onInputChange={setQuery}     // each change to what's typed, and "" when it resets
+  loading={searching}          // false until the first search, not undefined
+/>
+```
+
+- **`onInputChange` turns the built-in filter off.** An app listening to the
+  query is the one filtering, so `options` are shown as given. Pass a `filter`
+  too and it still applies. It's called with `""` when the typed text resets,
+  once the list has closed after a pick, Escape or a click away.
+- **`loading` is said, not only shown.** The list is marked busy and shows
+  "Searching…" where it would say nothing matched, and a polite status
+  announces the search and then how many came back, or your `emptyMessage`.
+  Pass it from the start: a status that appears with its words already in it
+  is missed by some screen readers. The words are `labels.searching` and
+  `labels.results`.
+- **An option's `badge` is part of its name.** `{ value, label, badge:
+  "Friend" }` shows a short tag after the label and is announced as "alice,
+  Friend". Matching and the input's text after a pick use the label alone.
+- **Held at `null`, the value makes a picker of names.** Keep the picks
+  yourself, as `Chip`s above the field say, and each pick empties the field
+  for the next.
 - **`Menu` shares the panel, not the anchoring.** Its panel takes the same
   surface, tokens and dark carry, but `Menu` places itself (see
   [Menu](#menu)), writing its own inline `max-height`. It reads the same
@@ -3443,7 +3476,8 @@ Since 5.8.0 that covers `Navbar`, `Sheet`, `Dialog`, `Breadcrumbs`, `Footer`,
 `ModerationQueue` (whose `labels.close` names the close button of its edit
 Dialog or Sheet), since 5.21.0 `MatchupCard` (the "won", "lost" and "tied"
 it says after each team's name), and since 5.23.0 `Combobox` (its toggle's
-name, "Show options for" the field's label, given the label), alongside `Pagination`, the loading system and DataTable's
+name, "Show options for" the field's label, given the label, and since 5.35.0
+what it says while searching), alongside `Pagination`, the loading system and DataTable's
 `paginationLabels`. A few components name their words with single props
 instead, and 5.8.0 adds the ones that were missing: MultiSelect's
 `countLabel`, DataTable's `emptyMessage` and MediaPreview's `newTabLabel`, next
@@ -3558,7 +3592,7 @@ function App() {
 | `Button`             | Primary interactive element: solid, soft, outline, ghost, link, tint, tint-subtle and plain variants, and a tile layout |
 | `Card`               | Bordered surface container                                                                                   |
 | `Checkbox`           | Accessible checkbox with label support                                                                       |
-| `Combobox`           | A `Select` you can type into: filters as you type, same panel and size scale                                 |
+| `Combobox`           | A `Select` you can type into: filters as you type, or hands the typing to your search; same panel and sizes |
 | `Chip`               | The interactive one of Badge / Pill / Chip: an action, a link, removable, selectable, or both                |
 | `Disclosure`         | Show/hide toggle using HeadlessUI                                                                            |
 | `Eyebrow`            | Small tracked-out uppercase label above a heading or beside a rule; polymorphic via `as`                     |

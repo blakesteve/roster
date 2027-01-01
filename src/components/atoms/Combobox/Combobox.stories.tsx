@@ -1,8 +1,10 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, within } from "storybook/test";
 import { Combobox } from "./Combobox";
 import { Select } from "../Select/Select";
+import { Chip } from "../Chip/Chip";
+import type { ComboboxItem } from "./Combobox";
 
 const SPORTS = [
   { value: "nfl", label: "NFL" },
@@ -192,6 +194,107 @@ export const Sizes: Story = {
       description: {
         story:
           "The same scale as `Button`, `Input` and `Select` — `sm` / `default` / `lg` are `h-9` / `h-10` / `h-11` — so a combobox and a submit button line up in a row.",
+      },
+    },
+  },
+};
+
+const MEMBERS: ComboboxItem[] = [
+  { value: "alice", label: "alice", badge: "Friend" },
+  { value: "alan", label: "alan" },
+  { value: "albert", label: "albert", badge: "Friend" },
+  { value: "alex", label: "alex" },
+  { value: "alvin", label: "alvin" },
+  { value: "bea", label: "bea", badge: "Friend" },
+  { value: "bo", label: "bo" },
+];
+
+/* A pretend server: friends first, then anyone whose name starts with the
+   query, five at most, from two letters, after a short wait. */
+function useMemberSearch() {
+  const [query, setQuery] = useState("");
+  const [results, setResults] = useState<ComboboxItem[]>([]);
+  const [loading, setLoading] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const search = (next: string) => {
+    setQuery(next);
+    clearTimeout(timer.current);
+    const q = next.trim().toLowerCase();
+    if (q.length < 2) {
+      setResults([]);
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    timer.current = setTimeout(() => {
+      const found = MEMBERS.filter((m) => m.label.startsWith(q));
+      setResults([...found.filter((m) => m.badge), ...found.filter((m) => !m.badge)].slice(0, 5));
+      setLoading(false);
+    }, 400);
+  };
+  return { query, search, results, loading };
+}
+
+function InvitePicker() {
+  const [picked, setPicked] = useState<ComboboxItem[]>([]);
+  const { query, search, results, loading } = useMemberSearch();
+  return (
+    <div className="rst:flex rst:max-w-xs rst:flex-col rst:gap-3">
+      {picked.length > 0 && (
+        <div className="rst:flex rst:flex-wrap rst:gap-2">
+          {picked.map((m) => (
+            <Chip key={m.value} onRemove={() => setPicked((all) => all.filter((p) => p.value !== m.value))}>
+              {m.label}
+            </Chip>
+          ))}
+        </div>
+      )}
+      <Combobox
+        label="Invite members"
+        placeholder="Type a username"
+        options={results.filter((r) => !picked.some((p) => p.value === r.value))}
+        /* Held at null: each pick becomes a chip and the field empties. */
+        value={null}
+        onChange={(value) => {
+          const member = results.find((r) => r.value === value);
+          if (member) setPicked((all) => [...all, member]);
+        }}
+        onInputChange={search}
+        loading={loading}
+        emptyMessage={query.trim().length < 2 ? "Type two letters to search" : "Nobody by that name"}
+      />
+    </div>
+  );
+}
+
+export const SearchesAsYouType: Story = {
+  args: { options: [], value: null, onChange: () => {} },
+  render: () => <InvitePicker />,
+  parameters: {
+    docs: {
+      description: {
+        story: [
+          "For options the app finds itself, on a server say. `onInputChange` hands over each change to what's typed, and with it, and no `filter`, Combobox filters nothing: `options` are the app's results, shown as given. It's called with `\"\"` when the typed text resets as the list closes.",
+          "",
+          "`loading` marks the list busy and shows *Searching…* where it would say nothing matched. A polite status announces the search, then how many came back (or `emptyMessage`). Pass `loading` from the start, `false` until the first search, so the status is on the page before it speaks. Its words come from `labels.searching` and `labels.results`.",
+          "",
+          "An option's `badge` is a short tag after its label, read as part of its name: *alice, Friend*. Matching and the input's text use the label alone.",
+          "",
+          "Here the value is held at `null`, so each pick becomes a `Chip` above the field and the field empties, ready for the next name. Try *al*, or *zz*.",
+        ].join("\n"),
+      },
+    },
+  },
+};
+
+export const WithBadges: Story = {
+  args: { options: MEMBERS, value: null, onChange: () => {} },
+  render: () => <Stateful label="Member" options={MEMBERS} />,
+  parameters: {
+    docs: {
+      description: {
+        story: "`badge` on an option shows a short tag after its label and is part of the option's accessible name. A long label truncates; the badge doesn't.",
       },
     },
   },

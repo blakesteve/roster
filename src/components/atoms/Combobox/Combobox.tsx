@@ -40,17 +40,38 @@ export interface ComboboxLabels {
    * options for Time zone", or "Show options".
    */
   showOptions: (label: string | undefined) => string;
+  /** Shown in the list, and announced, while `loading`: "Searching…". */
+  searching: string;
+  /**
+   * Announced when a search ends with options to show: "5 results". One
+   * that ends with none announces `emptyMessage`.
+   */
+  results: (count: number) => string;
 }
 
 const LABELS: ComboboxLabels = {
   showOptions: (label) => (label ? `Show options for ${label}` : "Show options"),
+  searching: "Searching…",
+  results: (count) => (count === 1 ? "1 result" : `${count} results`),
+};
+
+/**
+ * One of Combobox's options: a `SelectOption`, with an optional `badge`.
+ */
+export type ComboboxItem = SelectOption & {
+  /**
+   * A short tag shown after the label, such as "Friend", and read as part of
+   * the option's name: "alice, Friend". Matching and the input's text after
+   * a pick use the label alone.
+   */
+  badge?: string;
 };
 
 export interface ComboboxProps
   extends
     Omit<React.HTMLAttributes<HTMLDivElement>, "onChange">,
     VariantProps<typeof inputVariants> {
-  options: SelectOption[];
+  options: ComboboxItem[];
   value: string | number | null;
   /**
    * Receives `null` when the field is cleared.
@@ -81,19 +102,61 @@ export interface ComboboxProps
    *
    * The default is a case-insensitive substring on `label`, which is what
    * every hand-rolled version in the portfolio did. Pass this for fuzzy
-   * matching, matching on `value`, or filtering server-side by ignoring the
-   * query here entirely.
+   * matching or matching on `value`. With `onInputChange` and no `filter`,
+   * nothing is filtered here: the options are shown as given.
    */
-  filter?: (options: SelectOption[], query: string) => SelectOption[];
+  filter?: (options: ComboboxItem[], query: string) => ComboboxItem[];
+  /**
+   * Called with what's typed, on each change, so the app can search for the
+   * options itself, on a server say. Called with `""` when the typed text
+   * resets, as the list closes after a pick, Escape or a click away.
+   *
+   * Given this and no `filter`, Combobox doesn't filter: `options` are the
+   * app's results and are shown as given.
+   */
+  onInputChange?: (query: string) => void;
+  /**
+   * A search for the options is under way. The list is marked busy, shows
+   * "Searching…" where it would say there are no matches, and a polite
+   * status says so, and then how many came back. Pass it from the start,
+   * `false` until the first search, so the status is on the page before
+   * its first words.
+   */
+  loading?: boolean;
   /** Replaces Combobox's own words; any left out stay English. */
   labels?: Partial<ComboboxLabels>;
 }
 
-const defaultFilter = (options: SelectOption[], query: string) => {
+const defaultFilter = (options: ComboboxItem[], query: string) => {
   const q = query.trim().toLowerCase();
   if (!q) return options;
   return options.filter((o) => o.label.toLowerCase().includes(q));
 };
+
+/**
+ * Runs `run`, its latest, once the panel it's rendered in has unmounted.
+ *
+ * A microtask late, and only if it's still unmounted then: StrictMode
+ * unmounts and remounts once in development, and that pretend unmount would
+ * otherwise reset the query on the first keystroke.
+ */
+function OnPanelGone({ run }: { run: () => void }) {
+  const latest = React.useRef(run);
+  const gone = React.useRef(false);
+  React.useEffect(() => {
+    latest.current = run;
+  });
+  React.useEffect(() => {
+    gone.current = false;
+    return () => {
+      gone.current = true;
+      queueMicrotask(() => {
+        if (gone.current) latest.current();
+      });
+    };
+  }, []);
+  return null;
+}
 
 /**
  * A `Select` you can type into.
@@ -125,7 +188,9 @@ const Combobox = ({
   inputClassName,
   optionsClassName,
   emptyMessage = "No matches",
-  filter = defaultFilter,
+  filter,
+  onInputChange,
+  loading,
   labels,
   "aria-describedby": ariaDescribedBy,
   ...props
@@ -150,7 +215,23 @@ const Combobox = ({
   /* The list's name points here. Headless UI names an open list by its
      toggle, and the toggle's name is "Show options for" the field's. */
   const labelId = React.useId();
-  const filtered = filter(options, query);
+  /* An app listening to the query is the one filtering. */
+  const match = filter ?? (onInputChange ? (all: ComboboxItem[]) => all : defaultFilter);
+  const filtered = match(options, query);
+  /* What the status says: the search under way, then what it found. Set as
+     `loading` changes, during render, so the words land with the options
+     they describe. Only a field that searches has the status at all. */
+  const searches = loading !== undefined || !!onInputChange;
+  const [wasLoading, setWasLoading] = React.useState(!!loading);
+  const [status, setStatus] = React.useState("");
+  if (!!loading !== wasLoading) {
+    setWasLoading(!!loading);
+    setStatus(loading ? l.searching : filtered.length ? l.results(filtered.length) : emptyMessage);
+  }
+  const typed = (next: string) => {
+    setQuery(next);
+    onInputChange?.(next);
+  };
   const selected = options.find((o) => o.value === value) ?? null;
 
   return (
@@ -192,7 +273,7 @@ const Combobox = ({
             )}
             placeholder={placeholder}
             displayValue={() => selected?.label ?? ""}
-            onChange={(event) => setQuery(event.target.value)}
+            onChange={(event) => typed(event.target.value)}
           />
           <ComboboxButton
             /* `inset-y-0` already makes this the full height of the field, so
@@ -240,16 +321,21 @@ const Combobox = ({
           {/* The query is cleared AFTER the panel has finished leaving, not on
               close. Clearing it on close repopulates the list while the panel
               is still on screen, so you watch it flash back to the full set as
-              it fades — the filter appearing to undo itself. Waiting for
-              `afterLeave` means the reset happens with nothing visible, and a
+              it fades — the filter appearing to undo itself. Waiting until the
+              panel is gone means the reset happens with nothing visible, and a
               reopen still starts from the full list rather than from whatever
-              was typed last time. */}
+              was typed last time.
+
+              Gone is when the panel unmounts (`OnPanelGone`), not the
+              Transition's `afterLeave`: that never came when the app
+              re-rendered as the list closed, which an app keeping its picks in
+              state does on every pick, so the filter stuck and the app never
+              heard the query reset. */}
           <Transition
             as={Fragment}
             leave="rst:transition rst:ease-in rst:duration-100"
             leaveFrom="rst:opacity-100"
             leaveTo="rst:opacity-0"
-            afterLeave={() => setQuery("")}
           >
             <ComboboxOptions
               /* Named by the field, as Select's list is: by a caller's
@@ -268,6 +354,7 @@ const Combobox = ({
                  still closes. What changes: the page can scroll while the
                  list is open. */
               modal={false}
+              aria-busy={loading || undefined}
               style={popupWidthStyle}
               className={cn(
                 popupInDarkPalette(inDarkScope, variant) && "dark",
@@ -278,6 +365,13 @@ const Combobox = ({
                 optionsClassName,
               )}
             >
+              <OnPanelGone
+                run={() => {
+                  if (!query) return;
+                  typed("");
+                  setStatus("");
+                }}
+              />
               {/* The empty state is a DISABLED option, not a bare `<p>`.
                     `role="listbox"` may only contain options, and Headless UI's
                     tree walker that neutralises stray children runs once when
@@ -286,7 +380,26 @@ const Combobox = ({
                     a non-matching query heard an empty listbox rather than "No
                     matches". Disabled keeps it out of the keyboard cycle while
                     leaving it announced. */}
-              {filtered.length === 0 ? (
+              {filtered.length === 0 && loading ? (
+                /* In the empty state's place while a search is out: "No
+                   matches" before the results arrive would be wrong. The
+                   same disabled option, for the same reason, and its spinner
+                   only drawn, since the status already speaks. */
+                <ComboboxOption
+                  value=""
+                  disabled
+                  className={cn(
+                    "rst:flex rst:items-center rst:gap-2 rst:px-4 rst:py-2.5 rst:text-sm rst:opacity-70",
+                    size === "sm" && "rst:px-3 rst:py-2",
+                  )}
+                >
+                  <span
+                    aria-hidden="true"
+                    className="rst:h-3.5 rst:w-3.5 rst:shrink-0 rst:animate-spin rst:motion-reduce:animate-none rst:rounded-full rst:border-2 rst:border-current rst:border-r-transparent"
+                  />
+                  {l.searching}
+                </ComboboxOption>
+              ) : filtered.length === 0 ? (
                 <ComboboxOption
                   value=""
                   disabled
@@ -305,6 +418,7 @@ const Combobox = ({
                     value={option.value}
                     disabled={option.disabled}
                     size={size}
+                    badge={option.badge}
                   >
                     {option.label}
                   </PopupOption>
@@ -314,6 +428,14 @@ const Combobox = ({
           </Transition>
         </div>
       </HeadlessCombobox>
+
+      {/* Polite, and there before it speaks: a status added with its words
+          already in it is missed by some screen readers. */}
+      {searches && (
+        <span role="status" className="rst:sr-only">
+          {status}
+        </span>
+      )}
 
       {(helperText || errorMessage) && (
         <Description
