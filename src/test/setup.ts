@@ -11,8 +11,9 @@ global.ResizeObserver = class ResizeObserver {
 
 // JSDOM does not implement matchMedia either, and react-hot-toast reads
 // `prefers-reduced-motion` through it while rendering — so the throw lands on
-// the first `<Toaster />` render rather than at import.
-if (!window.matchMedia) {
+// the first `<Toaster />` render rather than at import. Guarded for the few
+// tests that run in Node instead, where there is no window to patch.
+if (typeof window !== 'undefined' && !window.matchMedia) {
   window.matchMedia = (query: string) =>
     ({
       matches: false,

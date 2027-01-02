@@ -1,4 +1,5 @@
 import type { StorybookConfig } from '@storybook/react-vite';
+import { withoutDeclarations } from './without-declarations.ts';
 
 const config: StorybookConfig = {
   "stories": [
@@ -16,5 +17,6 @@ const config: StorybookConfig = {
      the mark at 16, 32 and 48px. Served by Storybook only: they live outside
      `src`, and the package ships `dist` alone. */
   "staticDirs": ["../docs/assets"],
+  viteFinal: (config) => ({ ...config, plugins: withoutDeclarations(config.plugins) }),
 };
 export default config;

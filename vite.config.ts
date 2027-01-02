@@ -9,6 +9,8 @@ import { storybookTest } from '@storybook/addon-vitest/vitest-plugin';
 import { playwright } from '@vitest/browser-playwright';
 import { realInputCommands } from './.storybook/real-input';
 import { axCommands } from './.storybook/ax-tree';
+import { writeFileSync } from 'node:fs';
+import { addExtensions } from './scripts/dts-extensions.mjs';
 
 const dirname = typeof __dirname !== 'undefined' ? __dirname : path.dirname(fileURLToPath(import.meta.url));
 
@@ -45,7 +47,13 @@ export default defineConfig({
     dts({
       insertTypesEntry: true,
       tsconfigPath: './tsconfig.app.json', 
-      exclude: ['**/*.stories.tsx', '**/*.test.tsx', '**/*.test.ts', 'src/test/**/*']
+      exclude: ['**/*.stories.tsx', '**/*.test.tsx', '**/*.test.ts', 'src/test/**/*'],
+      /* The declarations are ES modules to a consumer on node16 or nodenext,
+         whose relative imports must name their files. The plugin writes them
+         as `src` has them, extensionless; see scripts/dts-extensions.mjs. */
+      afterBuild: (emitted) => {
+        for (const [file, content] of addExtensions(emitted)) writeFileSync(file, content);
+      },
     })
   ],
   build: {
